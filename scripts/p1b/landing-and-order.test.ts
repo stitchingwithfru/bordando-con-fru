@@ -35,14 +35,16 @@ test("el vídeo reserva dimensiones y evita autoplay o carga anticipada", async 
 });
 
 test("la fase cambia en el instante Europe\/Madrid aprobado", () => {
-  assert.equal(
-    getInventoryTrialSource(INVENTORY_TRIAL_CUTOFF_MS - 1),
-    "inventory_trial_waitlist",
-  );
-  assert.equal(
-    getInventoryTrialSource(INVENTORY_TRIAL_CUTOFF_MS),
-    "inventory_trial_request",
-  );
+  const cases = [
+    ["2026-08-31T23:59:59.999+02:00", "inventory_trial_waitlist"],
+    ["2026-09-01T00:00:00.000+02:00", "inventory_trial_request"],
+    ["2026-09-01T00:00:00.001+02:00", "inventory_trial_request"],
+  ] as const;
+
+  for (const [instant, expected] of cases) {
+    assert.equal(getInventoryTrialSource(Date.parse(instant)), expected);
+  }
+  assert.equal(Date.parse(cases[1][0]), INVENTORY_TRIAL_CUTOFF_MS);
 });
 
 test("la atribución de pedido acepta solo campos conocidos y es opcional", () => {

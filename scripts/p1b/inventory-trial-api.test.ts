@@ -57,6 +57,7 @@ test("normaliza email, clasifica waitlist server-side y propaga atribución", as
       created_at: "cliente-no-controla",
       status: "approved",
       source: "inventory_trial_request",
+      privacy_notice_version: "hostile-client-version",
     }),
   );
   const result = await response.json();
@@ -70,6 +71,10 @@ test("normaliza email, clasifica waitlist server-side y propaga atribución", as
   assert.equal(upstreamPayload?.data.consent_launch_notice, true);
   assert.equal(upstreamPayload?.data.consent_marketing, true);
   assert.equal(upstreamPayload?.data.utm_source, "instagram");
+  assert.equal(
+    upstreamPayload?.data.privacy_notice_version,
+    "inventory-trial-v1-2026-08-25",
+  );
   assert.equal(
     upstreamPayload?.data.page_url,
     "https://www.stitchingwithfru.com/inventario-profesional?utm_source=instagram",
@@ -200,6 +205,37 @@ test("rechaza payload real excesivo aunque falte content-length", async () => {
 
   assert.equal(response.status, 413);
   assert.equal(calls, 0);
+});
+
+test("el timeout upstream predeterminado cancela exactamente a los quince segundos", async (t) => {
+  configureServer();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let fetchStarted!: () => void;
+  let aborted = false;
+  const started = new Promise<void>((resolve) => {
+    fetchStarted = resolve;
+  });
+  const handler = createInventoryTrialPostHandler({
+    fetchImpl: async (_input, init) => {
+      fetchStarted();
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(new Error("aborted"));
+        });
+      });
+    },
+  });
+
+  const pendingResponse = handler(request({ email: "persona@example.com" }));
+  await started;
+  t.mock.timers.tick(14_999);
+  assert.equal(aborted, false);
+  t.mock.timers.tick(1);
+
+  const response = await pendingResponse;
+  assert.equal(aborted, true);
+  assert.equal(response.status, 502);
 });
 
 test("cancela el webhook cuando supera el timeout aislado", async () => {

@@ -1,8 +1,10 @@
 var INVENTORY_TRIAL_SHEET_NAME_ = "Solicitudes trial Inventario";
 var INVENTORY_ORDER_ATTRIBUTION_SHEET_NAME_ = "Atribución pedidos";
 var INVENTORY_TRIAL_DEDUPLICATION_WINDOW_MS_ = 10 * 60 * 1000;
+var INVENTORY_TRIAL_LOCK_TIMEOUT_MS_ = 5 * 1000;
 var INVENTORY_ATTRIBUTION_MAX_LENGTH_ = 160;
 var INVENTORY_PAGE_URL_MAX_LENGTH_ = 500;
+var INVENTORY_TRIAL_PRIVACY_NOTICE_VERSION_ = "inventory-trial-v1-2026-08-25";
 
 function handleInventoryTrial_(ss, reference, submittedAt, source, data) {
   if (!isAllowedInventoryTrialSource_(source)) {
@@ -20,10 +22,7 @@ function handleInventoryTrial_(ss, reference, submittedAt, source, data) {
 
   var normalizedData = {
     consent_marketing: data.consent_marketing === true,
-    privacy_notice_version: normalizeInventoryUserText_(
-      data.privacy_notice_version,
-      INVENTORY_ATTRIBUTION_MAX_LENGTH_,
-    ),
+    privacy_notice_version: INVENTORY_TRIAL_PRIVACY_NOTICE_VERSION_,
     utm_source: normalizeInventoryUserText_(data.utm_source, INVENTORY_ATTRIBUTION_MAX_LENGTH_),
     utm_medium: normalizeInventoryUserText_(data.utm_medium, INVENTORY_ATTRIBUTION_MAX_LENGTH_),
     utm_campaign: normalizeInventoryUserText_(data.utm_campaign, INVENTORY_ATTRIBUTION_MAX_LENGTH_),
@@ -33,7 +32,7 @@ function handleInventoryTrial_(ss, reference, submittedAt, source, data) {
   };
 
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(5000)) {
+  if (!lock.tryLock(INVENTORY_TRIAL_LOCK_TIMEOUT_MS_)) {
     return { ok: false, error: "El registro está ocupado. Inténtalo de nuevo." };
   }
 
@@ -69,20 +68,20 @@ function handleInventoryTrial_(ss, reference, submittedAt, source, data) {
       return { ok: true, reference: duplicateReference, duplicate: true };
     }
 
-    sheet.appendRow([
+    appendInventorySheetSafeRow_(sheet, [
       reference,
       submittedAt,
       email,
       source,
       source === "inventory_trial_waitlist",
       normalizedData.consent_marketing,
-      inventorySheetSafeText_(normalizedData.privacy_notice_version),
-      inventorySheetSafeText_(normalizedData.utm_source),
-      inventorySheetSafeText_(normalizedData.utm_medium),
-      inventorySheetSafeText_(normalizedData.utm_campaign),
-      inventorySheetSafeText_(normalizedData.utm_content),
-      inventorySheetSafeText_(normalizedData.ref),
-      inventorySheetSafeText_(normalizedData.page_url),
+      normalizedData.privacy_notice_version,
+      normalizedData.utm_source,
+      normalizedData.utm_medium,
+      normalizedData.utm_campaign,
+      normalizedData.utm_content,
+      normalizedData.ref,
+      normalizedData.page_url,
       "pending",
       "",
       "",
@@ -107,6 +106,22 @@ function normalizeInventoryUserText_(value, maxLength) {
 function inventorySheetSafeText_(value) {
   var text = String(value || "");
   return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+function appendInventorySheetSafeRow_(sheet, values) {
+  sheet.appendRow(values.map(function (value) {
+    return typeof value === "string" ? inventorySheetSafeText_(value) : value;
+  }));
+}
+
+function createInventoryTrialReference_() {
+  var timestamp = Utilities.formatDate(
+    new Date(),
+    Session.getScriptTimeZone(),
+    "yyyyMMdd-HHmmss"
+  );
+  var suffix = Utilities.getUuid().replace(/-/g, "").slice(0, 12).toUpperCase();
+  return "BCF-" + timestamp + "-" + suffix;
 }
 
 function inventoryComparableSheetText_(value) {
@@ -216,8 +231,6 @@ function saveInventoryOrderAttribution_(ss, reference, submittedAt, data) {
     "landing",
   ]);
 
-  sheet.appendRow(
-    [reference, submittedAt].concat(values.map(inventorySheetSafeText_))
-  );
+  appendInventorySheetSafeRow_(sheet, [reference, submittedAt].concat(values));
   return { ok: true, saved: true };
 }

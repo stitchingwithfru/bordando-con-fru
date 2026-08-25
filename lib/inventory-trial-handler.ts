@@ -9,7 +9,7 @@ const MAX_BODY_BYTES = 16_384;
 const EMAIL_MAX_LENGTH = 254;
 const ATTRIBUTION_MAX_LENGTH = 160;
 const PAGE_URL_MAX_LENGTH = 500;
-const UPSTREAM_TIMEOUT_MS = 10_000;
+const UPSTREAM_TIMEOUT_MS = 15_000;
 const ALLOWED_PAGE_URL_HOSTS = new Set([
   "stitchingwithfru.com",
   "www.stitchingwithfru.com",
@@ -19,6 +19,7 @@ type TrialRequestBody = {
   email?: unknown;
   website?: unknown;
   consent_marketing?: unknown;
+  privacy_notice_version?: unknown;
   attribution?: unknown;
   page_url?: unknown;
 };

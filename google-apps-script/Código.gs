@@ -55,13 +55,14 @@ function doPost(e) {
       type === "inventory_trial_waitlist" ||
       type === "inventory_trial_request"
     ) {
-      const result = handleInventoryTrial_(ss, reference, submittedAt, type, data);
+      const trialReference = createInventoryTrialReference_();
+      const result = handleInventoryTrial_(ss, trialReference, submittedAt, type, data);
 
       if (!result.ok) {
         return json_({ ok: false, error: result.error || "No se pudo guardar la solicitud de prueba." });
       }
 
-      return json_({ ok: true, reference: result.reference || reference });
+      return json_({ ok: true, reference: result.reference || trialReference });
     }
     // P1-B INVENTORY TRIAL ROUTES END
 

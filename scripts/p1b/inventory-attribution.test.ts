@@ -66,6 +66,42 @@ test("una atribución válida no se sobrescribe por navegación posterior", () =
   assert.equal(second.utm_source, "instagram");
 });
 
+test("el first-touch es válido hasta antes de 30 días y expira exactamente en el límite", () => {
+  const storage = new MemoryStorage();
+  const now = Date.parse("2026-08-25T10:00:00Z");
+  const first = captureInventoryFirstTouch(
+    "https://www.stitchingwithfru.com/inventario-profesional?utm_source=instagram&ref=perfil",
+    storage,
+    now,
+  );
+
+  assert.ok(first);
+  assert.equal(
+    readInventoryAttribution(storage, now + INVENTORY_ATTRIBUTION_TTL_MS - 1)?.ref,
+    "perfil",
+  );
+  assert.equal(
+    readInventoryAttribution(storage, now + INVENTORY_ATTRIBUTION_TTL_MS),
+    null,
+  );
+
+  const replacement = captureInventoryFirstTouch(
+    "https://www.stitchingwithfru.com/inventario-profesional?utm_source=newsletter&ref=nueva",
+    storage,
+    now + INVENTORY_ATTRIBUTION_TTL_MS + 1,
+  );
+  assert.ok(replacement);
+  assert.equal(replacement.utm_source, "newsletter");
+  assert.equal(replacement.ref, "nueva");
+
+  const internal = captureInventoryFirstTouch(
+    "https://www.stitchingwithfru.com/inventario-profesional?ref=trial_expired",
+    storage,
+    now + INVENTORY_ATTRIBUTION_TTL_MS + 2,
+  );
+  assert.equal(internal?.ref, "nueva");
+});
+
 test("una atribución expirada se elimina y permite un first-touch nuevo", () => {
   const storage = new MemoryStorage();
   const now = Date.parse("2026-08-25T10:00:00Z");

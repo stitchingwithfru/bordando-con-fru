@@ -34,22 +34,52 @@ function createSheet(rows: unknown[][] = []): SheetMock {
   };
 }
 
-async function loadInventoryTrials(sheet: SheetMock) {
+async function loadInventoryTrials(
+  sheet: SheetMock,
+  options: {
+    tryLock?: (timeout: number) => boolean;
+    releaseLock?: () => void;
+    getUuid?: () => string;
+  } = {},
+) {
   const source = await readFile(
     path.resolve("google-apps-script/InventoryTrials.gs"),
     "utf8",
   );
+  let uuidCounter = 0;
   const context: Record<string, any> = {
     console,
     getOrCreateSheet_: () => sheet,
     LockService: {
-      getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }),
+      getScriptLock: () => ({
+        tryLock: options.tryLock ?? (() => true),
+        releaseLock: options.releaseLock ?? (() => {}),
+      }),
+    },
+    Session: { getScriptTimeZone: () => "Europe/Madrid" },
+    Utilities: {
+      formatDate: () => "20260825-173652",
+      getUuid:
+        options.getUuid ??
+        (() => `${String(++uuidCounter).padStart(8, "0")}-0000-4000-8000-000000000000`),
     },
   };
   vm.createContext(context);
   vm.runInContext(source, context);
   return context;
 }
+
+test("genera referencias trial legibles y distintas dentro del mismo segundo", async () => {
+  const context = await loadInventoryTrials(createSheet());
+  const references = Array.from({ length: 20 }, () =>
+    context.createInventoryTrialReference_(),
+  );
+
+  assert.equal(new Set(references).size, 20);
+  for (const reference of references) {
+    assert.match(reference, /^BCF-20260825-173652-[A-F0-9]{12}$/);
+  }
+});
 
 test("solo acepta los dos source permitidos", async () => {
   const context = await loadInventoryTrials(createSheet());
@@ -130,6 +160,26 @@ test("escribe todos los campos del contrato trial y normaliza el email", async (
   ]);
 });
 
+test("la referencia y la versión de privacidad no pueden sobrescribirse desde data", async () => {
+  const sheet = createSheet();
+  const context = await loadInventoryTrials(sheet);
+  const result = context.handleInventoryTrial_(
+    {},
+    "BCF-SERVER-ONLY",
+    "2026-08-25T10:00:00.000Z",
+    "inventory_trial_waitlist",
+    {
+      email: "persona@example.invalid",
+      reference: "=CLIENT-REFERENCE",
+      privacy_notice_version: "=CLIENT-PRIVACY",
+    },
+  );
+
+  assert.equal(result.reference, "BCF-SERVER-ONLY");
+  assert.equal(sheet.rows[0][0], "BCF-SERVER-ONLY");
+  assert.equal(sheet.rows[0][6], "inventory-trial-v1-2026-08-25");
+});
+
 test("deduplica una solicitud idéntica reciente sin añadir otra fila", async () => {
   const existing = [
     "BCF-ORIGINAL",
@@ -173,6 +223,212 @@ test("deduplica una solicitud idéntica reciente sin añadir otra fila", async (
   assert.equal(result.reference, "BCF-ORIGINAL");
   assert.equal(result.duplicate, true);
   assert.equal(sheet.rows.length, 1);
+});
+
+test("la ventana deduplica dentro y exactamente a diez minutos, pero no después", async () => {
+  const base = {
+    email: "ventana@example.invalid",
+    source: "inventory_trial_request",
+    privacy_notice_version: "valor-hostil-ignorado",
+    utm_source: "newsletter",
+    page_url: "/inventario-profesional",
+  };
+
+  for (const [submittedAt, expectedDuplicate] of [
+    ["2026-08-25T10:09:59.999Z", true],
+    ["2026-08-25T10:10:00.000Z", true],
+    ["2026-08-25T10:10:00.001Z", false],
+  ] as const) {
+    const existing = [
+      "BCF-WINDOW-ORIGINAL",
+      "2026-08-25T10:00:00.000Z",
+      "ventana@example.invalid",
+      "inventory_trial_request",
+      false,
+      false,
+      "inventory-trial-v1-2026-08-25",
+      "newsletter",
+      "",
+      "",
+      "",
+      "",
+      "/inventario-profesional",
+      "pending",
+      "",
+      "",
+      "",
+    ];
+    const sheet = createSheet([existing]);
+    const context = await loadInventoryTrials(sheet);
+    const result = context.handleInventoryTrial_(
+      {},
+      `BCF-WINDOW-${submittedAt}`,
+      submittedAt,
+      "inventory_trial_request",
+      base,
+    );
+
+    assert.equal(result.duplicate, expectedDuplicate);
+    assert.equal(sheet.rows.length, expectedDuplicate ? 1 : 2);
+  }
+});
+
+test("la deduplicación consulta exactamente las últimas cien filas", async () => {
+  const oldMatchingRow = [
+    "BCF-ROW-101",
+    "2026-08-25T10:00:00.000Z",
+    "scope@example.invalid",
+    "inventory_trial_request",
+    false,
+    false,
+    "inventory-trial-v1-2026-08-25",
+    "scope",
+    "",
+    "",
+    "",
+    "",
+    "/inventario-profesional",
+    "pending",
+    "",
+    "",
+    "",
+  ];
+  const newerRows = Array.from({ length: 100 }, (_, index) => [
+    `BCF-NOISE-${index}`,
+    "2026-08-25T10:00:00.000Z",
+    `noise-${index}@example.invalid`,
+    "inventory_trial_request",
+    false,
+    false,
+    "inventory-trial-v1-2026-08-25",
+    "scope",
+    "",
+    "",
+    "",
+    "",
+    "/inventario-profesional",
+    "pending",
+    "",
+    "",
+    "",
+  ]);
+  const sheet = createSheet([oldMatchingRow, ...newerRows]);
+  const context = await loadInventoryTrials(sheet);
+  const result = context.handleInventoryTrial_(
+    {},
+    "BCF-NEW-AFTER-100",
+    "2026-08-25T10:05:00.000Z",
+    "inventory_trial_request",
+    {
+      email: "scope@example.invalid",
+      source: "inventory_trial_request",
+      utm_source: "scope",
+      page_url: "/inventario-profesional",
+    },
+  );
+
+  assert.equal(result.duplicate, false);
+  assert.equal(sheet.rows.length, 102);
+});
+
+test("veinte solicitudes distintas e idénticas conservan referencias correctas", async () => {
+  const distinctSheet = createSheet();
+  const distinctContext = await loadInventoryTrials(distinctSheet);
+  const distinctResults = Array.from({ length: 20 }, (_, index) => {
+    const reference = distinctContext.createInventoryTrialReference_();
+    return distinctContext.handleInventoryTrial_(
+      {},
+      reference,
+      "2026-08-25T10:00:00.000Z",
+      "inventory_trial_request",
+      { email: `distinct-${index}@example.invalid`, utm_source: `source-${index}` },
+    );
+  });
+  assert.equal(distinctSheet.rows.length, 20);
+  assert.equal(new Set(distinctResults.map((result) => result.reference)).size, 20);
+
+  const identicalSheet = createSheet();
+  const identicalContext = await loadInventoryTrials(identicalSheet);
+  const identicalResults = Array.from({ length: 20 }, () =>
+    identicalContext.handleInventoryTrial_(
+      {},
+      identicalContext.createInventoryTrialReference_(),
+      "2026-08-25T10:00:00.000Z",
+      "inventory_trial_request",
+      { email: "identical@example.invalid", utm_source: "same" },
+    ),
+  );
+  assert.equal(identicalSheet.rows.length, 1);
+  assert.equal(new Set(identicalResults.map((result) => result.reference)).size, 1);
+});
+
+test("un fallo de bloqueo o persistencia no produce falso éxito y siempre libera", async () => {
+  const blockedSheet = createSheet();
+  const blockedContext = await loadInventoryTrials(blockedSheet, {
+    tryLock: () => false,
+  });
+  const blocked = blockedContext.handleInventoryTrial_(
+    {},
+    "BCF-BLOCKED",
+    "2026-08-25T10:00:00.000Z",
+    "inventory_trial_request",
+    { email: "blocked@example.invalid" },
+  );
+  assert.equal(blocked.ok, false);
+  assert.equal(blockedSheet.rows.length, 0);
+
+  let released = false;
+  const failingSheet = createSheet();
+  failingSheet.appendRow = () => {
+    throw new Error("persist failed");
+  };
+  const failingContext = await loadInventoryTrials(failingSheet, {
+    releaseLock: () => {
+      released = true;
+    },
+  });
+  assert.throws(() =>
+    failingContext.handleInventoryTrial_(
+      {},
+      "BCF-PERSIST-FAIL",
+      "2026-08-25T10:00:00.000Z",
+      "inventory_trial_request",
+      { email: "persist@example.invalid" },
+    ),
+  );
+  assert.equal(released, true);
+});
+
+test("el bloqueo de script espera cinco segundos y termina antes que el upstream", async () => {
+  let receivedTimeout = 0;
+  const context = await loadInventoryTrials(createSheet(), {
+    tryLock: (timeout: number) => {
+      receivedTimeout = timeout;
+      return false;
+    },
+  });
+  const result = context.handleInventoryTrial_(
+    {},
+    "BCF-LOCK-TIMEOUT",
+    "2026-08-25T10:00:00.000Z",
+    "inventory_trial_request",
+    { email: "lock-timeout@example.invalid" },
+  );
+
+  assert.equal(result.ok, false);
+  assert.equal(receivedTimeout, 5_000);
+
+  const handlerSource = await readFile(
+    path.resolve("lib/inventory-trial-handler.ts"),
+    "utf8",
+  );
+  const upstreamMatch = handlerSource.match(
+    /const UPSTREAM_TIMEOUT_MS = ([\d_]+);/,
+  );
+  assert.ok(upstreamMatch);
+  const upstreamTimeout = Number(upstreamMatch[1].replaceAll("_", ""));
+  assert.equal(upstreamTimeout, 15_000);
+  assert.ok(receivedTimeout < upstreamTimeout);
 });
 
 test("una solicitud distinta legítima dentro de diez minutos sí crea fila", async () => {
@@ -299,7 +555,7 @@ test("neutraliza fórmulas, controles, longitudes y page_url externa", async () 
   );
 
   assert.equal(result.ok, true);
-  assert.match(String(sheet.rows[0][6]), /^'=/);
+  assert.equal(sheet.rows[0][6], "inventory-trial-v1-2026-08-25");
   assert.match(String(sheet.rows[0][7]), /^'=/);
   assert.equal(String(sheet.rows[0][7]).slice(1).length, 160);
   assert.equal(sheet.rows[0][8], "'+cmd");
@@ -307,6 +563,28 @@ test("neutraliza fórmulas, controles, longitudes y page_url externa", async () 
   assert.equal(sheet.rows[0][10], "'@SUM(A:A)");
   assert.equal(sheet.rows[0][11], "bioseguro");
   assert.equal(sheet.rows[0][12], "");
+});
+
+test("la frontera común neutraliza toda la matriz de prefijos de fórmula", async () => {
+  const sheet = createSheet();
+  const context = await loadInventoryTrials(sheet);
+  const formulas = [
+    '=IMPORTXML("https://example.invalid","//*")',
+    "+1+1",
+    "-1+1",
+    "@SUM(1,1)",
+  ];
+  const prefixes = ["", " ", "\t", "\r", "\n"];
+
+  for (const prefix of prefixes) {
+    for (const formula of formulas) {
+      const normalized = context.normalizeInventoryUserText_(prefix + formula, 500);
+      context.appendInventorySheetSafeRow_(sheet, [normalized]);
+      assert.equal(sheet.rows.at(-1)?.[0], "'" + formula);
+    }
+  }
+
+  assert.equal(sheet.rows.length, 20);
 });
 
 test("deduplica también cuando la fila contiene texto neutralizado", async () => {
