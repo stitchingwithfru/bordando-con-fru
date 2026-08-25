@@ -63,6 +63,20 @@ test("la atribución de pedido acepta solo campos conocidos y es opcional", () =
       landing: "/inventario-profesional",
     },
   );
+  assert.deepEqual(
+    sanitizeInventoryOrderAttribution({
+      utm_source: " newsletter\u0000 ",
+      landing: "https://evil.invalid/inventario",
+    }),
+    {
+      utm_source: "newsletter",
+      utm_medium: "",
+      utm_campaign: "",
+      utm_content: "",
+      ref: "",
+      landing: "",
+    },
+  );
 });
 
 test("la captura y el pedido conectan la misma atribución first-touch", async () => {

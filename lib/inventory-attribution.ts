@@ -20,7 +20,10 @@ export type InventoryAttribution = {
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function clean(value: string | null, maxLength = 500) {
-  return (value ?? "").trim().slice(0, maxLength);
+  return (value ?? "")
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+    .trim()
+    .slice(0, maxLength);
 }
 
 function isValidAttribution(
@@ -68,7 +71,7 @@ export function captureInventoryFirstTouch(
   href: string,
   storage: StorageLike,
   now = Date.now(),
-): InventoryAttribution {
+): InventoryAttribution | null {
   const existing = readInventoryAttribution(storage, now);
   const url = new URL(href, "https://stitchingwithfru.com");
   const incomingRef = clean(url.searchParams.get("ref"), 160);
@@ -82,13 +85,19 @@ export function captureInventoryFirstTouch(
 
   if (existing) return existing;
 
-  const capturedAt = new Date(now);
-  const attribution: InventoryAttribution = {
+  const acquisition = {
     utm_source: clean(url.searchParams.get("utm_source"), 160),
     utm_medium: clean(url.searchParams.get("utm_medium"), 160),
     utm_campaign: clean(url.searchParams.get("utm_campaign"), 160),
     utm_content: clean(url.searchParams.get("utm_content"), 160),
     ref: INTERNAL_REFS.has(incomingRef) ? "" : incomingRef,
+  };
+
+  if (!Object.values(acquisition).some(Boolean)) return null;
+
+  const capturedAt = new Date(now);
+  const attribution: InventoryAttribution = {
+    ...acquisition,
     captured_at: capturedAt.toISOString(),
     expires_at: new Date(
       capturedAt.getTime() + INVENTORY_ATTRIBUTION_TTL_MS,

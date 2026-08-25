@@ -9,6 +9,11 @@ const MAX_BODY_BYTES = 16_384;
 const EMAIL_MAX_LENGTH = 254;
 const ATTRIBUTION_MAX_LENGTH = 160;
 const PAGE_URL_MAX_LENGTH = 500;
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const ALLOWED_PAGE_URL_HOSTS = new Set([
+  "stitchingwithfru.com",
+  "www.stitchingwithfru.com",
+]);
 
 type TrialRequestBody = {
   email?: unknown;
@@ -21,6 +26,7 @@ type TrialRequestBody = {
 type HandlerDependencies = {
   now?: () => number;
   fetchImpl?: typeof fetch;
+  timeoutMs?: number;
 };
 
 function isEmail(value: string) {
@@ -31,7 +37,28 @@ function isEmail(value: string) {
 }
 
 function cleanString(value: unknown, maxLength: number) {
-  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+  return typeof value === "string"
+    ? value
+        .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
+        .trim()
+        .slice(0, maxLength)
+    : "";
+}
+
+export function sanitizeInventoryPageUrl(value: unknown) {
+  const cleaned = cleanString(value, PAGE_URL_MAX_LENGTH);
+  if (!cleaned) return "";
+
+  try {
+    const parsed = new URL(cleaned, "https://www.stitchingwithfru.com");
+    const isRelativePath = cleaned.startsWith("/") && !cleaned.startsWith("//");
+    const isAllowedAbsoluteUrl =
+      parsed.protocol === "https:" && ALLOWED_PAGE_URL_HOSTS.has(parsed.hostname);
+
+    return isRelativePath || isAllowedAbsoluteUrl ? cleaned : "";
+  } catch {
+    return "";
+  }
 }
 
 export function sanitizeInventoryAttribution(value: unknown) {
@@ -52,6 +79,7 @@ export function sanitizeInventoryAttribution(value: unknown) {
 export function createInventoryTrialPostHandler({
   now = Date.now,
   fetchImpl = fetch,
+  timeoutMs = UPSTREAM_TIMEOUT_MS,
 }: HandlerDependencies = {}) {
   return async function POST(request: Request) {
     const contentLength = Number(request.headers.get("content-length") || "0");
@@ -62,9 +90,26 @@ export function createInventoryTrialPostHandler({
       );
     }
 
+    let rawBody: string;
+    try {
+      rawBody = await request.text();
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "No he podido leer los datos enviados." },
+        { status: 400 },
+      );
+    }
+
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return NextResponse.json(
+        { ok: false, error: "La solicitud es demasiado grande." },
+        { status: 413 },
+      );
+    }
+
     let body: TrialRequestBody;
     try {
-      body = (await request.json()) as TrialRequestBody;
+      body = JSON.parse(rawBody) as TrialRequestBody;
     } catch {
       return NextResponse.json(
         { ok: false, error: "No he podido leer los datos enviados." },
@@ -112,17 +157,20 @@ export function createInventoryTrialPostHandler({
         consent_marketing: body.consent_marketing === true,
         privacy_notice_version: INVENTORY_TRIAL_PRIVACY_VERSION,
         ...attribution,
-        page_url: cleanString(body.page_url, PAGE_URL_MAX_LENGTH),
+        page_url: sanitizeInventoryPageUrl(body.page_url),
       },
     };
 
     let upstreamResponse: Response;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
       upstreamResponse = await fetchImpl(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         cache: "no-store",
+        signal: controller.signal,
       });
     } catch {
       return NextResponse.json(
@@ -133,6 +181,8 @@ export function createInventoryTrialPostHandler({
         },
         { status: 502 },
       );
+    } finally {
+      clearTimeout(timeout);
     }
 
     let upstreamData: {

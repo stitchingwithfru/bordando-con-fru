@@ -33,6 +33,7 @@ test("captura el first-touch con sus parámetros y landing inicial", () => {
     now,
   );
 
+  assert.ok(attribution);
   assert.equal(attribution.utm_source, "instagram");
   assert.equal(attribution.utm_medium, "paid");
   assert.equal(attribution.utm_campaign, "lanzamiento");
@@ -59,7 +60,9 @@ test("una atribución válida no se sobrescribe por navegación posterior", () =
     now + 1_000,
   );
 
+  assert.ok(first);
   assert.deepEqual(second, first);
+  assert.ok(second);
   assert.equal(second.utm_source, "instagram");
 });
 
@@ -82,6 +85,7 @@ test("una atribución expirada se elimina y permite un first-touch nuevo", () =>
     storage,
     now + INVENTORY_ATTRIBUTION_TTL_MS + 2,
   );
+  assert.ok(next);
   assert.equal(next.utm_source, "newsletter");
 });
 
@@ -99,10 +103,48 @@ test("trial_expired se conserva como contexto interno sin destruir el ref origin
     now + 10_000,
   );
 
+  assert.ok(result);
   assert.equal(result.ref, "instagram-bio");
   assert.match(
     storage.getItem(INVENTORY_INTERNAL_CONTEXT_STORAGE_KEY) ?? "",
     /trial_expired/,
   );
   assert.ok(storage.getItem(INVENTORY_ATTRIBUTION_STORAGE_KEY));
+});
+
+test("la navegación sin parámetros no ocupa el first-touch", () => {
+  const storage = new MemoryStorage();
+  const now = Date.parse("2026-08-25T10:00:00Z");
+
+  const empty = captureInventoryFirstTouch(
+    "https://www.stitchingwithfru.com/inventario-profesional",
+    storage,
+    now,
+  );
+  assert.equal(empty, null);
+  assert.equal(storage.getItem(INVENTORY_ATTRIBUTION_STORAGE_KEY), null);
+
+  const attributed = captureInventoryFirstTouch(
+    "https://www.stitchingwithfru.com/inventario-profesional?utm_source=newsletter",
+    storage,
+    now + 1_000,
+  );
+  assert.ok(attributed);
+  assert.equal(attributed.utm_source, "newsletter");
+});
+
+test("trial_expired sin adquisición solo guarda contexto interno", () => {
+  const storage = new MemoryStorage();
+  const result = captureInventoryFirstTouch(
+    "https://www.stitchingwithfru.com/inventario-profesional?ref=trial_expired",
+    storage,
+    Date.parse("2026-08-25T10:00:00Z"),
+  );
+
+  assert.equal(result, null);
+  assert.equal(storage.getItem(INVENTORY_ATTRIBUTION_STORAGE_KEY), null);
+  assert.match(
+    storage.getItem(INVENTORY_INTERNAL_CONTEXT_STORAGE_KEY) ?? "",
+    /trial_expired/,
+  );
 });

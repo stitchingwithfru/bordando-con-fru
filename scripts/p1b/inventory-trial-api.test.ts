@@ -54,6 +54,9 @@ test("normaliza email, clasifica waitlist server-side y propaga atribución", as
       page_url:
         "https://www.stitchingwithfru.com/inventario-profesional?utm_source=instagram",
       unexpected: "ignored",
+      created_at: "cliente-no-controla",
+      status: "approved",
+      source: "inventory_trial_request",
     }),
   );
   const result = await response.json();
@@ -67,8 +70,14 @@ test("normaliza email, clasifica waitlist server-side y propaga atribución", as
   assert.equal(upstreamPayload?.data.consent_launch_notice, true);
   assert.equal(upstreamPayload?.data.consent_marketing, true);
   assert.equal(upstreamPayload?.data.utm_source, "instagram");
+  assert.equal(
+    upstreamPayload?.data.page_url,
+    "https://www.stitchingwithfru.com/inventario-profesional?utm_source=instagram",
+  );
   assert.equal("ignored" in upstreamPayload!.data, false);
   assert.equal("unexpected" in upstreamPayload!.data, false);
+  assert.equal("created_at" in upstreamPayload!.data, false);
+  assert.equal("status" in upstreamPayload!.data, false);
   assert.equal(JSON.stringify(result).includes("server-only-test-secret"), false);
 });
 
@@ -142,13 +151,71 @@ test("limita strings de atribución y page_url", async () => {
   await handler(
     request({
       email: "persona@example.com",
-      attribution: { utm_source: "x".repeat(500) },
-      page_url: "p".repeat(900),
+      attribution: { utm_source: `newsletter\u0000${"x".repeat(500)}` },
+      page_url: `https://www.stitchingwithfru.com/${"p".repeat(900)}`,
     }),
   );
 
   assert.equal(upstreamPayload?.data.utm_source.length, 160);
+  assert.equal(upstreamPayload?.data.utm_source.includes("\u0000"), false);
   assert.equal(upstreamPayload?.data.page_url.length, 500);
+});
+
+test("descarta URLs externas o esquemas inesperados en page_url", async () => {
+  configureServer();
+  const captured: string[] = [];
+  const handler = createInventoryTrialPostHandler({
+    fetchImpl: async (_input, init) => {
+      captured.push(JSON.parse(String(init?.body)).data.page_url);
+      return Response.json({ ok: true, reference: "BCF-TRIAL-URL" });
+    },
+  });
+
+  await handler(
+    request({ email: "persona@example.com", page_url: "https://evil.invalid/a" }),
+  );
+  await handler(
+    request({ email: "persona@example.com", page_url: "javascript:alert(1)" }),
+  );
+  await handler(
+    request({ email: "persona@example.com", page_url: "/inventario-profesional" }),
+  );
+
+  assert.deepEqual(captured, ["", "", "/inventario-profesional"]);
+});
+
+test("rechaza payload real excesivo aunque falte content-length", async () => {
+  configureServer();
+  let calls = 0;
+  const handler = createInventoryTrialPostHandler({
+    fetchImpl: async () => {
+      calls += 1;
+      return Response.json({ ok: true });
+    },
+  });
+
+  const response = await handler(
+    request({ email: "persona@example.com", padding: "x".repeat(17_000) }),
+  );
+
+  assert.equal(response.status, 413);
+  assert.equal(calls, 0);
+});
+
+test("cancela el webhook cuando supera el timeout aislado", async () => {
+  configureServer();
+  const handler = createInventoryTrialPostHandler({
+    timeoutMs: 5,
+    fetchImpl: async (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        );
+      }),
+  });
+
+  const response = await handler(request({ email: "persona@example.com" }));
+  assert.equal(response.status, 502);
 });
 
 test("traduce fallos de red y errores de Apps Script a 502", async () => {
