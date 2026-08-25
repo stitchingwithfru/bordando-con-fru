@@ -42,6 +42,8 @@ export default function PrivacyPage() {
                 <div className="list">
                   <p>• Atender consultas enviadas mediante la web.</p>
                   <p>• Gestionar pedidos de productos digitales.</p>
+                  <p>• Gestionar el aviso de lanzamiento y las solicitudes de prueba de Inventario Profesional.</p>
+                  <p>• Medir la procedencia de los avisos, solicitudes de prueba y pedidos mediante parámetros UTM, referencias y la página inicial de la visita.</p>
                   <p>• Comunicarnos contigo en relación con tu pedido.</p>
                   <p>• Gestionar la información y los recursos asociados a las compras realizadas.</p>
                   <p>• Crear y gestionar el acceso a la zona privada de clientas.</p>
@@ -62,6 +64,8 @@ export default function PrivacyPage() {
                 <div className="list">
                   <p>• Nombre.</p>
                   <p>• Dirección de correo electrónico.</p>
+                  <p>• Solicitud de aviso de lanzamiento o de prueba de Inventario Profesional.</p>
+                  <p>• Parámetros UTM, referencia de procedencia y página inicial vinculados a la visita.</p>
                   <p>• Producto, versión o complemento solicitado.</p>
                   <p>• Método de pago elegido.</p>
                   <p>• Información necesaria para gestionar el pedido o responder a tu consulta.</p>
@@ -104,6 +108,22 @@ export default function PrivacyPage() {
                     expresamente recibirlas.
                   </p>
                 </div>
+              </section>
+
+              <section>
+                <h2 className="serif">Aviso de lanzamiento y solicitudes de prueba</h2>
+
+                <p className="muted">
+                  Cuando facilitas tu email en el formulario de Inventario Profesional, lo utilizamos para gestionar el aviso de lanzamiento o tu solicitud de prueba gratuita, según el momento en que se registre la solicitud.
+                </p>
+
+                <p className="muted">
+                  El aviso o la solicitud de prueba no implican por sí mismos consentimiento para recibir una newsletter o comunicaciones comerciales. Esa autorización se solicita mediante una casilla separada, opcional y no premarcada.
+                </p>
+
+                <p className="muted">
+                  Para conocer la procedencia de la visita, podemos guardar durante 30 días en el almacenamiento local del navegador los parámetros UTM, la referencia externa y la página inicial. Esta información puede adjuntarse al aviso, a la solicitud de prueba o a un pedido de Inventario Profesional.
+                </p>
               </section>
 
               <section>

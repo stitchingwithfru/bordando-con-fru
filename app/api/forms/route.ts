@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sanitizeInventoryOrderAttribution } from "@/lib/inventory-order-attribution";
 
 type FormType = "contact" | "tracking_order" | "inventory_order";
 
@@ -110,6 +111,9 @@ export async function POST(request: Request) {
       ? {
           ...data,
           legalVersion: ORDER_LEGAL_VERSION,
+          ...(type === "inventory_order"
+            ? { attribution: sanitizeInventoryOrderAttribution(data.attribution) }
+            : {}),
         }
       : data;
 

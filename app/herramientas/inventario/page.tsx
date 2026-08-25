@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import InventoryLaunchBanner from "@/components/InventoryLaunchBanner";
+import { InventoryAttributionCapture } from "@/components/inventory/InventoryAttributionCapture";
 import {
   Card,
   InfoBadge,
@@ -95,6 +96,7 @@ export default function InventarioPage() {
 
   return (
     <main>
+      <InventoryAttributionCapture />
       <InventoryLaunchBanner
         href="#inventario-detalles"
         priority

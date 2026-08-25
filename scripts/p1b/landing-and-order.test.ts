@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { sanitizeInventoryOrderAttribution } from "../../lib/inventory-order-attribution";
+import {
+  getInventoryTrialSource,
+  INVENTORY_TRIAL_CUTOFF_MS,
+} from "../../lib/inventory-trial";
+
+test("la landing tiene una única H1, enlaces correctos y contenido esencial server-side", async () => {
+  const source = await readFile("app/inventario-profesional/page.tsx", "utf8");
+  assert.equal((source.match(/<h1(?:\s|>)/g) ?? []).length, 1);
+  assert.match(source, /href="\/pedidos\/inventario"/);
+  assert.match(source, /href="\/herramientas\/inventario"/);
+  assert.match(source, /Mira cómo funciona/);
+  assert.match(source, /¿Te resulta familiar\?/);
+  assert.match(source, /Comprar es sencillo/);
+  assert.match(source, /robots:\s*\{ index: false, follow: true \}/);
+  assert.match(
+    source,
+    /canonical: "https:\/\/stitchingwithfru\.com\/inventario-profesional"/,
+  );
+  assert.doesNotMatch(source, /InventoryOrderForm/);
+
+  const sitemap = await readFile("app/sitemap.ts", "utf8");
+  assert.doesNotMatch(sitemap, /["']\/inventario-profesional["']/);
+});
+
+test("el vídeo reserva dimensiones y evita autoplay o carga anticipada", async () => {
+  const source = await readFile("app/inventario-profesional/page.tsx", "utf8");
+  assert.match(source, /<video[\s\S]*controls[\s\S]*playsInline[\s\S]*preload="none"/);
+  assert.match(source, /width="720"/);
+  assert.match(source, /height="1560"/);
+  assert.doesNotMatch(source, /autoPlay/);
+});
+
+test("la fase cambia en el instante Europe\/Madrid aprobado", () => {
+  assert.equal(
+    getInventoryTrialSource(INVENTORY_TRIAL_CUTOFF_MS - 1),
+    "inventory_trial_waitlist",
+  );
+  assert.equal(
+    getInventoryTrialSource(INVENTORY_TRIAL_CUTOFF_MS),
+    "inventory_trial_request",
+  );
+});
+
+test("la atribución de pedido acepta solo campos conocidos y es opcional", () => {
+  assert.equal(sanitizeInventoryOrderAttribution(undefined), null);
+  assert.equal(sanitizeInventoryOrderAttribution({}), null);
+  assert.deepEqual(
+    sanitizeInventoryOrderAttribution({
+      utm_source: "instagram",
+      landing: "/inventario-profesional",
+      captured_at: "ignored",
+    }),
+    {
+      utm_source: "instagram",
+      utm_medium: "",
+      utm_campaign: "",
+      utm_content: "",
+      ref: "",
+      landing: "/inventario-profesional",
+    },
+  );
+});
+
+test("la captura y el pedido conectan la misma atribución first-touch", async () => {
+  const formSource = await readFile("components/forms.tsx", "utf8");
+  const orderRoute = await readFile("app/api/forms/route.ts", "utf8");
+  const trialForm = await readFile(
+    "components/inventory/InventoryTrialCapture.tsx",
+    "utf8",
+  );
+  const detailedPage = await readFile(
+    "app/herramientas/inventario/page.tsx",
+    "utf8",
+  );
+
+  assert.match(formSource, /attribution: getBrowserInventoryAttribution\(\)/);
+  assert.match(orderRoute, /sanitizeInventoryOrderAttribution\(data\.attribution\)/);
+  assert.match(trialForm, /getBrowserInventoryAttribution\(\)/);
+  assert.match(detailedPage, /<InventoryAttributionCapture \/>/);
+  assert.doesNotMatch(trialForm, /FORMS_SHARED_SECRET/);
+});

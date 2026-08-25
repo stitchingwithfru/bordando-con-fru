@@ -3,6 +3,10 @@
 import Link from "next/link";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  getBrowserInventoryAttribution,
+  type InventoryAttribution,
+} from "@/lib/inventory-attribution";
 
 type ConfirmationState = {
   manual: boolean;
@@ -41,6 +45,7 @@ type InventoryPayload = {
   confirmations: ConfirmationState;
   marketingAccepted: boolean;
   total: number;
+  attribution?: InventoryAttribution | null;
 };
 
 const PAYPAL_FALLBACK_EMAIL = "frnt24@hotmail.com";
@@ -550,6 +555,7 @@ export function InventoryOrderForm() {
       confirmations,
       marketingAccepted,
       total,
+      attribution: getBrowserInventoryAttribution(),
     };
 
     try {

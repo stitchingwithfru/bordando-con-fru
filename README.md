@@ -42,3 +42,13 @@ Para activarla:
 3. vuelve a desplegar
 
 Consulta `google-apps-script/README.md` y `.env.example`.
+
+## P1-B · Landing y atribución de Inventario Profesional
+
+La landing comercial vive en `/inventario-profesional`. La atribución first-touch se conserva durante 30 días en `localStorage` y se captura al entrar en esa landing o en `/herramientas/inventario`. Los pedidos sin atribución siguen siendo válidos.
+
+Para campañas se utilizará como URL operativa `https://www.stitchingwithfru.com/inventario-profesional`, manteniendo enlaces internos relativos. La canonical específica de la landing sigue la estrategia actual en `https://stitchingwithfru.com/inventario-profesional`.
+
+Limitación conocida: `localStorage` está aislado por origen. Una atribución capturada en `www.stitchingwithfru.com` no se comparte automáticamente con `stitchingwithfru.com`, y viceversa. Por eso las campañas y su navegación posterior deben mantener un mismo host.
+
+El asset Open Graph específico de la landing sigue pendiente de diseño/aprobación. No se usa una imagen arbitraria como sustituto.

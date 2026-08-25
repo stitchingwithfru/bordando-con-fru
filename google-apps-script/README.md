@@ -23,6 +23,8 @@ La baseline es un proyecto multiarchivo. La correspondencia entre Apps Script y 
 | `LeadMagnets.gs` | `LeadMagnets.gs` |
 | `BordadosWebBridge.gs` | `BordadosWebBridge.gs` |
 
+P1-B añade localmente `InventoryTrials.gs` sobre esa baseline reconciliada. Los otros ocho archivos de código/manifest se mantienen byte a byte respecto a v24 y el gate reconstruye `Código.gs` sin los bloques P1-B delimitados para comprobar que el código legacy sigue siendo exactamente el original.
+
 El antiguo archivo local `Code.gs` fue retirado. Su nombre no correspondía al archivo remoto, estaba incompleto y contenía un error sintáctico. No existe una segunda copia competidora: `Código.gs` es la única baseline del archivo principal.
 
 ## Prohibición de despliegue parcial
@@ -52,6 +54,15 @@ Guardar código en el editor remoto puede cambiar el comportamiento del activado
 - `reading_proposal`: guarda la propuesta de lectura y avisa a la propietaria.
 - `reading_progress`: guarda el progreso y actualiza el estado de la lectura.
 - `lead_magnet`: registra la solicitud del recurso.
+- `inventory_trial_waitlist`: registra el aviso de lanzamiento/trial sin generar licencias.
+- `inventory_trial_request`: registra una solicitud de trial para gestión manual sin generar licencias.
+
+### Almacenamiento local preparado en P1-B
+
+- `Solicitudes trial Inventario`: `reference`, `created_at`, `email`, `source`, `consent_launch_notice`, `consent_marketing`, `privacy_notice_version`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `ref`, `page_url`, `status`, `processed_at`, `notes`, `trial_license_id`.
+- `Atribución pedidos`: `reference`, `created_at`, `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `ref`, `landing`.
+
+La atribución de pedidos es opcional y se guarda aparte, ligada a la referencia. Las columnas históricas de `Pedidos Inventario` no cambian. Las solicitudes se crean con estado `pending`, el email normalizado a minúsculas y una deduplicación exacta limitada a diez minutos. P1-B no crea licencias, no ejecuta triggers y no envía emails de trial.
 
 ### `doGet` y compilación legacy
 
@@ -99,14 +110,15 @@ npm run apps-script:check
 
 El gate comprueba:
 
-- los nueve archivos de la baseline y la ausencia de `Code.gs`;
-- hashes SHA-256 de la versión 24, ignorando exclusivamente un salto de línea final;
+- los diez archivos del proyecto local P1-B y la ausencia de `Code.gs`;
+- hashes SHA-256 de los archivos v24 intactos y reconstrucción exacta de `Código.gs` sin los bloques P1-B, ignorando exclusivamente un salto de línea final;
 - sintaxis JavaScript de cada `.gs`;
 - manifiesto V8, zona horaria y configuración del web app;
 - presencia de `doGet`, `doPost`, sus handlers y la función del activador;
 - resolución de referencias internas con sufijo `_`;
 - conjunto exacto de duplicados globales ya presentes en la versión 24;
 - contratos nominales de Script Properties.
+- handlers y contratos nominales de las dos pestañas P1-B.
 
 El salto de línea final POSIX es la única diferencia representacional permitida respecto a la captura remota. Cualquier otra diferencia hace fallar el gate.
 

@@ -37,11 +37,33 @@ function doPost(e) {
 
     if (type === "inventory_order") {
       saveInventoryOrder_(ss, reference, submittedAt, data);
+      // P1-B INVENTORY ORDER ATTRIBUTION START
+      try {
+        saveInventoryOrderAttribution_(ss, reference, submittedAt, data);
+      } catch (attributionError) {
+        console.error("No se pudo guardar la atribución opcional del pedido.", attributionError);
+      }
+      // P1-B INVENTORY ORDER ATTRIBUTION END
       saveOrderConfirmations_(ss, reference, submittedAt, "Sistema de Inventario Profesional", data);
       sendOwnerInventoryEmail_(ownerEmail, reference, data);
       sendUserOrderConfirmation_(data.email, reference, "Sistema de Inventario Profesional", data);
       return json_({ ok: true, reference: reference });
     }
+
+    // P1-B INVENTORY TRIAL ROUTES START
+    if (
+      type === "inventory_trial_waitlist" ||
+      type === "inventory_trial_request"
+    ) {
+      const result = handleInventoryTrial_(ss, reference, submittedAt, type, data);
+
+      if (!result.ok) {
+        return json_({ ok: false, error: result.error || "No se pudo guardar la solicitud de prueba." });
+      }
+
+      return json_({ ok: true, reference: result.reference || reference });
+    }
+    // P1-B INVENTORY TRIAL ROUTES END
 
     if (type === "reading_proposal") {
       const result = handleReadingProposal_(ss, submittedAt, data, ownerEmail);

@@ -8,7 +8,7 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
 const baselineDirectory = path.join(repositoryRoot, "google-apps-script");
 
-const expectedHashes = {
+const v24BaselineHashes = {
   "appsscript.json": "ff5918b76b12b54f765a7c41012ad0a7ce0d7915fc99d03f72b66df622e0790e",
   "Código.gs": "b0a7856cf0c339ca20e4980e6588c76548d91a0b85da0cdcc1b1de3f0cb9a6eb",
   "WebsiteData.gs": "bc64afb97d0f69a632630575612fc750bad846c7922cbf174164a391b48af338",
@@ -20,7 +20,10 @@ const expectedHashes = {
   "BordadosWebBridge.gs": "06ff9f1784a8b9ec882d6ca4bf1a78f0a939e3661880a04e2c2303ebe30208a1",
 };
 
-const expectedSourceFiles = Object.keys(expectedHashes).sort();
+const expectedSourceFiles = [
+  ...Object.keys(v24BaselineHashes),
+  "InventoryTrials.gs",
+].sort();
 const directoryEntries = await readdir(baselineDirectory, { withFileTypes: true });
 const actualSourceFiles = directoryEntries
   .filter((entry) => entry.isFile())
@@ -44,15 +47,40 @@ const sourceByFile = new Map();
 for (const fileName of expectedSourceFiles) {
   const source = await readFile(path.join(baselineDirectory, fileName), "utf8");
   const normalizedSource = source.endsWith("\n") ? source.slice(0, -1) : source;
-  const actualHash = createHash("sha256").update(normalizedSource).digest("hex");
+  sourceByFile.set(fileName, source);
 
+  if (fileName === "InventoryTrials.gs" || fileName === "Código.gs") continue;
+
+  const actualHash = createHash("sha256").update(normalizedSource).digest("hex");
   assert.equal(
     actualHash,
-    expectedHashes[fileName],
+    v24BaselineHashes[fileName],
     `${fileName} difiere de la baseline Apps Script v24.`,
   );
-  sourceByFile.set(fileName, source);
 }
+
+const p1bMainSource = sourceByFile.get("Código.gs");
+const reconstructedV24Main = p1bMainSource
+  .replace(
+    /      \/\/ P1-B INVENTORY ORDER ATTRIBUTION START\n[\s\S]*?      \/\/ P1-B INVENTORY ORDER ATTRIBUTION END\n/,
+    "",
+  )
+  .replace(
+    /\n    \/\/ P1-B INVENTORY TRIAL ROUTES START\n[\s\S]*?    \/\/ P1-B INVENTORY TRIAL ROUTES END\n/,
+    "",
+  );
+const normalizedV24Main = reconstructedV24Main.endsWith("\n")
+  ? reconstructedV24Main.slice(0, -1)
+  : reconstructedV24Main;
+const reconstructedV24MainHash = createHash("sha256")
+  .update(normalizedV24Main)
+  .digest("hex");
+
+assert.equal(
+  reconstructedV24MainHash,
+  v24BaselineHashes["Código.gs"],
+  "Código.gs altera la baseline v24 fuera de los bloques P1-B delimitados.",
+);
 
 const manifest = JSON.parse(sourceByFile.get("appsscript.json"));
 assert.equal(manifest.timeZone, "Europe/Madrid");
@@ -106,6 +134,8 @@ for (const functionName of [
   "handleReadingProposal_",
   "handleReadingProgress_",
   "handleLeadMagnet_",
+  "handleInventoryTrial_",
+  "saveInventoryOrderAttribution_",
   "actualizarBordadosWebDesdeConfig",
 ]) {
   assert.equal(
@@ -123,6 +153,8 @@ for (const postType of [
   "reading_proposal",
   "reading_progress",
   "lead_magnet",
+  "inventory_trial_waitlist",
+  "inventory_trial_request",
 ]) {
   assert.match(
     mainSource,
@@ -130,6 +162,20 @@ for (const postType of [
     `Código.gs no contiene la rama doPost ${postType}.`,
   );
 }
+
+const inventoryTrialsSource = sourceByFile.get("InventoryTrials.gs");
+for (const sheetName of ["Solicitudes trial Inventario", "Atribución pedidos"]) {
+  assert.match(
+    inventoryTrialsSource,
+    new RegExp(`["']${sheetName}["']`),
+    `InventoryTrials.gs no contiene el contrato de ${sheetName}.`,
+  );
+}
+assert.match(
+  inventoryTrialsSource,
+  /source\s*===\s*["']inventory_trial_waitlist["'][\s\S]*source\s*===\s*["']inventory_trial_request["']/,
+  "InventoryTrials.gs no limita source a los dos valores de P1-B.",
+);
 
 assert.match(sourceByFile.get("WebsiteData.gs"), /mode\s*===\s*["']website-data["']/);
 
@@ -141,7 +187,7 @@ for (const propertyName of ["SHARED_SECRET", "SPREADSHEET_ID", "OWNER_EMAIL"]) {
   );
 }
 
-console.log("Apps Script v24 baseline: OK");
+console.log("Apps Script v24 legacy baseline + P1-B: OK");
 console.log(`Archivos verificados: ${expectedSourceFiles.length}`);
 console.log(`Funciones declaradas: ${declaredFunctions.size}`);
 console.log(`Duplicados conocidos preservados: ${duplicateFunctionNames.join(", ")}`);
