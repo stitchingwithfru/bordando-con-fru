@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "apps-script:check": "node scripts/apps-script/check-baseline.mjs",
     "website-data:dry-run": "node scripts/website-data/dry-run.mjs",
     "website-data:bootstrap": "node scripts/website-data/bootstrap-real.mjs",
     "website-data:check": "node scripts/website-data/check-real.mjs",

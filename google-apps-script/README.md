@@ -1,64 +1,122 @@
-# Integración con Google Apps Script
+# Baseline productiva de Google Apps Script
 
-Este proyecto ya incluye una integración pensada para que:
+Esta carpeta versiona la baseline completa del proyecto productivo de Apps Script **Pedidos y contacto - Bordando con Fru**.
 
-- los formularios de pedido y contacto envíen la información a tu entorno Google,
-- Google Sheets reciba una fila por cada envío,
-- y Google Apps Script mande correos automáticos a ti y a la clienta.
+## Baseline reconciliada
 
-## 1. Crea una hoja de cálculo en Google Sheets
+- Implementación web activa observada: **Apertura comercial Inventario Profesional — formularios y aceptaciones legales**.
+- Versión usada como única fuente canónica: **24**, creada el **17 de agosto de 2026 a las 16:35**.
+- Fecha de la reconciliación local: **25 de agosto de 2026**.
+- La versión 24 y el código guardado en el editor remoto coincidían en el momento de la captura.
 
-Crea un archivo nuevo y copia su ID de la URL.
+La baseline es un proyecto multiarchivo. La correspondencia entre Apps Script y el repositorio es 1:1:
 
-## 2. Crea un proyecto de Apps Script
+| Archivo remoto | Archivo local |
+| --- | --- |
+| `appsscript.json` | `appsscript.json` |
+| `Código.gs` | `Código.gs` |
+| `WebsiteData.gs` | `WebsiteData.gs` |
+| `ClubStatus.gs` | `ClubStatus.gs` |
+| `ReadingProposals.gs` | `ReadingProposals.gs` |
+| `MyReadings.gs` | `MyReadings.gs` |
+| `ReadingProgress.gs` | `ReadingProgress.gs` |
+| `LeadMagnets.gs` | `LeadMagnets.gs` |
+| `BordadosWebBridge.gs` | `BordadosWebBridge.gs` |
 
-- Abre la hoja
-- Extensiones → Apps Script
-- Sustituye el contenido de `Code.gs` por el archivo `Code.gs` incluido en esta carpeta
+El antiguo archivo local `Code.gs` fue retirado. Su nombre no correspondía al archivo remoto, estaba incompleto y contenía un error sintáctico. No existe una segunda copia competidora: `Código.gs` es la única baseline del archivo principal.
 
-## 3. Configura estas propiedades del script
+## Prohibición de despliegue parcial
 
-En Apps Script:
+**No sustituyas el contenido remoto por un único `Code.gs` o `Código.gs`.** El comportamiento productivo depende del manifiesto y de todos los archivos de esta carpeta. Un despliegue parcial puede eliminar handlers, romper lecturas legacy y afectar el bridge de bordados.
 
-- Configuración del proyecto
-- Propiedades del script
+Esta carpeta tampoco autoriza por sí sola un despliegue. Cualquier actualización de Apps Script requiere una autorización separada, una comparación del proyecto completo y pruebas en un entorno aislado.
 
-Añade estas tres:
+## Contextos de ejecución
 
-- `SHARED_SECRET` → una cadena larga y secreta
-- `SPREADSHEET_ID` → el ID de tu hoja de cálculo
-- `OWNER_EMAIL` → `stitchingwithfru@gmail.com`
+El mismo proyecto tiene dos contextos que deben preservarse:
 
-## 4. Despliega el script como Web App
+1. **Implementación web versionada.** La versión activa ejecuta `doPost` y `doGet`.
+2. **Principal.** El activador basado en tiempo ejecuta `actualizarBordadosWebDesdeConfig` desde el código guardado actualmente en el editor.
 
-- Implementar → Nueva implementación
-- Tipo: Aplicación web
-- Ejecutar como: tú misma
-- Quién tiene acceso: cualquiera con el enlace
+El activador observado estaba activo, ejecutaba `actualizarBordadosWebDesdeConfig` sobre **Principal** y mostraba 0 % de errores. No se modificó ni ejecutó durante la reconciliación.
 
-Copia la URL `/exec`.
+Guardar código en el editor remoto puede cambiar el comportamiento del activador en su siguiente ejecución aunque no se publique una nueva versión web. Del mismo modo, volver la implementación web a la versión 24 no restaura automáticamente **Principal**. Un rollback seguro debe contemplar por separado la implementación web y el código guardado que utiliza el activador.
 
-## 5. Añade variables en Netlify
+## Flujos funcionales versionados
 
-En tu proyecto de Netlify:
+### `doPost`
 
-- `GOOGLE_APPS_SCRIPT_WEBHOOK_URL` → URL `/exec` de Apps Script
-- `FORMS_SHARED_SECRET` → el mismo valor que `SHARED_SECRET`
+- `contact`: guarda el contacto y envía confirmaciones.
+- `tracking_order`: guarda el pedido de Seguimiento, sus aceptaciones y correos.
+- `inventory_order`: guarda el pedido de Inventario, sus aceptaciones y correos.
+- `reading_proposal`: guarda la propuesta de lectura y avisa a la propietaria.
+- `reading_progress`: guarda el progreso y actualiza el estado de la lectura.
+- `lead_magnet`: registra la solicitud del recurso.
 
-Después vuelve a desplegar.
+### `doGet` y compilación legacy
 
-## 6. Qué crea automáticamente el script
+- `website-data`: compila el contrato WebsiteData desde Google Sheets.
+- Club: calcula lectura, topic, encuesta y avisos.
+- Mis lecturas: agrega lecturas y su último progreso.
+- Bordados, WIPs y SALs: construye las secciones legacy del payload.
 
-La primera vez que llegue cada formulario, el script creará estas pestañas si no existen:
+`website-data` permanece versionado por compatibilidad y fallback legacy. No implica que Apps Script vuelva a ser la fuente estratégica de lectura pública cuando `WEBSITE_DATA_SOURCE=supabase`.
 
-- `Contacto`
-- `Pedidos Seguimiento`
-- `Pedidos Inventario`
-- `Aceptaciones pedidos`
+### Principal y bridge de bordados
 
-## 7. Correos automáticos
+- `actualizarBordadosWebDesdeConfig` lee el Sistema de Seguimiento configurado.
+- Actualiza `BordadoResumen`, `BordadoMesActual` y `BordadoWIPS`.
+- Preserva los campos manuales de WIPs que no pertenecen al conjunto automático.
 
-El script envía:
+## Observaciones preservadas de la versión 24
 
-- un correo para ti con el detalle del mensaje o pedido
-- un correo de confirmación para la persona que ha enviado el formulario
+Apps Script comparte un espacio global entre archivos. La versión 24 contiene dos nombres de función declarados en más de un archivo: `toNumber_` y `normalizeDateTimeString_`, presentes en `WebsiteData.gs` y `MyReadings.gs`. La reconciliación los conserva exactamente porque este checkpoint no autoriza refactorizar producción. El gate fija esos dos duplicados conocidos y falla si aparece o desaparece otro sin actualizar conscientemente la baseline.
+
+## Propiedades y configuración
+
+Los valores no se versionan. El código espera estas **Script Properties**:
+
+- `SHARED_SECRET`: autentica las peticiones `doPost` enviadas por el servidor web.
+- `SPREADSHEET_ID`: identifica la hoja operativa de la web.
+- `OWNER_EMAIL`: destinatario de avisos y correos de propietaria.
+
+El bridge y WebsiteData también esperan configuración funcional en Sheets:
+
+- `BordadoConfig.active_tracking_spreadsheet_id`: obligatorio para el bridge.
+- `BordadoConfig.active_year`: opcional; usa el año actual si falta.
+- `ClubLecturaConfig.reading_challenge_year` y `reading_challenge_goal`.
+- Filas de configuración de `ClubEstado` para encuesta y último aviso.
+
+La aplicación web mantiene externamente `GOOGLE_APPS_SCRIPT_WEBHOOK_URL` y `FORMS_SHARED_SECRET`. Ningún valor de estas propiedades o variables debe copiarse al repositorio.
+
+## Validación local
+
+Ejecuta:
+
+```bash
+npm run apps-script:check
+```
+
+El gate comprueba:
+
+- los nueve archivos de la baseline y la ausencia de `Code.gs`;
+- hashes SHA-256 de la versión 24, ignorando exclusivamente un salto de línea final;
+- sintaxis JavaScript de cada `.gs`;
+- manifiesto V8, zona horaria y configuración del web app;
+- presencia de `doGet`, `doPost`, sus handlers y la función del activador;
+- resolución de referencias internas con sufijo `_`;
+- conjunto exacto de duplicados globales ya presentes en la versión 24;
+- contratos nominales de Script Properties.
+
+El salto de línea final POSIX es la única diferencia representacional permitida respecto a la captura remota. Cualquier otra diferencia hace fallar el gate.
+
+## Procedimiento seguro para cambios futuros
+
+1. Capturar una versión remota completa y explícita, nunca fragmentos del editor.
+2. Comparar el conjunto de archivos, el manifiesto y los hashes.
+3. Modificar y validar localmente el proyecto completo.
+4. Probar en un proyecto y una hoja no productivos, sin correos reales.
+5. Revisar por separado el impacto en la implementación web y en **Principal**.
+6. Publicar solo con autorización expresa y conservar una estrategia de rollback para ambos contextos.
+
+No se deben implementar trials, landing, UTMs ni nuevos formularios como parte de este checkpoint de reconciliación.

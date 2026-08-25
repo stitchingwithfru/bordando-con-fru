@@ -43,6 +43,37 @@ function doPost(e) {
       return json_({ ok: true, reference: reference });
     }
 
+    if (type === "reading_proposal") {
+      const result = handleReadingProposal_(ss, submittedAt, data, ownerEmail);
+
+      if (!result.ok) {
+        return json_({ ok: false, error: result.error || "No se pudo guardar la propuesta." });
+      }
+
+      return json_({ ok: true, reference: reference });
+    }
+
+    if (type === "reading_progress") {
+      const result = handleReadingProgress_(ss, submittedAt, data);
+
+      if (!result.ok) {
+        return json_({ ok: false, error: result.error || "No se pudo guardar el progreso." });
+      }
+
+      return json_({ ok: true, reference: reference });
+    }
+
+    if (type === "lead_magnet") {
+      const result = handleLeadMagnet_(ss, submittedAt, data);
+
+      if (!result.ok) {
+        return json_({ ok: false, error: result.error || "No se pudo guardar la solicitud." });
+      }
+
+      return json_({ ok: true, reference: reference });
+
+    }
+
     return json_({ ok: false, error: "Tipo de formulario no reconocido." });
   } catch (error) {
     console.error(error);
@@ -226,7 +257,7 @@ function paymentInstructionsHtml_(data) {
       "<p><strong>Importe:</strong> " + total + "</p>",
       "<p>Puedes completar el pago usando el código QR mostrado al finalizar el pedido en la web.</p>",
       "<p><strong>Si el QR no te funciona correctamente</strong>, realiza el pago a este email: <strong>frnt24@hotmail.com</strong>.</p>",
-      "<p>Indica el importe correspondiente y, en la nota, escribe tu nombre completo. Selecciona "Amigos y familiares" para completar el pago.</p>"
+      '<p>Indica el importe correspondiente y, en la nota, escribe tu nombre completo. Selecciona "Amigos y familiares" para completar el pago.</p>'
     ].join("");
   }
 
