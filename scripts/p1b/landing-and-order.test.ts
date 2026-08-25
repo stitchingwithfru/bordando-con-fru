@@ -34,6 +34,30 @@ test("el vídeo reserva dimensiones y evita autoplay o carga anticipada", async 
   assert.doesNotMatch(source, /autoPlay/);
 });
 
+test("la metadata social de Inventario Profesional usa la imagen OG específica", async () => {
+  const source = await readFile("app/inventario-profesional/page.tsx", "utf8");
+  const imageUrl =
+    "https://stitchingwithfru.com/images/inventario/inventario-profesional-og.jpg";
+
+  assert.match(source, /openGraph:\s*\{[\s\S]*title: "Inventario Profesional"/);
+  assert.equal(source.split(imageUrl).length - 1, 2);
+  assert.match(source, /width: 1200/);
+  assert.match(source, /height: 630/);
+  assert.match(source, /card: "summary_large_image"/);
+  assert.match(source, /robots:\s*\{ index: false, follow: true \}/);
+  assert.match(
+    source,
+    /canonical: "https:\/\/stitchingwithfru\.com\/inventario-profesional"/,
+  );
+
+  const image = await readFile(
+    "public/images/inventario/inventario-profesional-og.jpg",
+  );
+  assert.deepEqual([...image.subarray(0, 2)], [0xff, 0xd8]);
+  assert.deepEqual([...image.subarray(-2)], [0xff, 0xd9]);
+  assert.ok(image.byteLength < 500 * 1024);
+});
+
 test("la fase cambia en el instante Europe\/Madrid aprobado", () => {
   const cases = [
     ["2026-08-31T23:59:59.999+02:00", "inventory_trial_waitlist"],

@@ -17,20 +17,30 @@ export const metadata: Metadata = {
     canonical: "https://stitchingwithfru.com/inventario-profesional",
   },
   openGraph: {
-    title: "Tu taller de punto de cruz, ordenado y bajo control",
+    title: "Inventario Profesional",
     description:
       "Descubre Inventario Profesional y prueba todas sus funciones durante 24 horas.",
     url: "https://stitchingwithfru.com/inventario-profesional",
     siteName: "Bordando con Fru",
     locale: "es_ES",
     type: "website",
-    // PENDING: añadir una imagen OG específica cuando exista un asset aprobado.
+    images: [
+      {
+        url: "https://stitchingwithfru.com/images/inventario/inventario-profesional-og.jpg",
+        width: 1200,
+        height: 630,
+        alt: "Inventario Profesional con una vista real del inventario de hilos",
+      },
+    ],
   },
   twitter: {
-    card: "summary",
-    title: "Inventario Profesional | Bordando con Fru",
+    card: "summary_large_image",
+    title: "Inventario Profesional",
     description:
-      "Controla tus materiales de punto de cruz y prueba la aplicación completa durante 24 horas.",
+      "Descubre Inventario Profesional y prueba todas sus funciones durante 24 horas.",
+    images: [
+      "https://stitchingwithfru.com/images/inventario/inventario-profesional-og.jpg",
+    ],
   },
 };
 
