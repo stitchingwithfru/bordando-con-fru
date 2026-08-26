@@ -62,6 +62,12 @@ function doPost(e) {
         return json_({ ok: false, error: result.error || "No se pudo guardar la solicitud de prueba." });
       }
 
+      try {
+        attemptInventoryTrialConfirmation_(ss, result.reference || trialReference, ownerEmail);
+      } catch (trialEmailError) {
+        // La captación ya persistida sigue siendo válida; el trigger recuperará el correo pendiente.
+      }
+
       return json_({ ok: true, reference: result.reference || trialReference });
     }
     // P1-B INVENTORY TRIAL ROUTES END

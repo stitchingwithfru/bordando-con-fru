@@ -8,10 +8,23 @@ type SheetMock = {
   rows: unknown[][];
   appendRow(row: unknown[]): void;
   getLastRow(): number;
+  getMaxColumns(): number;
+  insertColumnsAfter(after: number, count: number): void;
   getRange(row: number, column: number, count: number, width: number): {
     getValues(): unknown[][];
+    setValues(values: unknown[][]): void;
   };
 };
+
+const trialHeaders = [
+  "reference", "created_at", "email", "source", "consent_launch_notice",
+  "consent_marketing", "privacy_notice_version", "utm_source", "utm_medium",
+  "utm_campaign", "utm_content", "ref", "page_url", "status", "processed_at",
+  "notes", "trial_license_id", "confirmation_email_status",
+  "confirmation_email_sent_at", "confirmation_email_attempts",
+  "owner_notification_status", "owner_notification_sent_at",
+  "owner_notification_attempts", "email_last_attempt_at", "email_last_error",
+];
 
 function createSheet(rows: unknown[][] = []): SheetMock {
   return {
@@ -22,13 +35,31 @@ function createSheet(rows: unknown[][] = []): SheetMock {
     getLastRow() {
       return this.rows.length + 1;
     },
-    getRange(row, _column, count, width) {
+    getMaxColumns() {
+      return 25;
+    },
+    insertColumnsAfter() {},
+    getRange(row, column, count, width) {
       const start = row - 2;
       return {
-        getValues: () =>
-          this.rows.slice(start, start + count).map((item) =>
-            Array.from({ length: width }, (_, index) => item[index] ?? ""),
-          ),
+        getValues: () => {
+          if (row === 1) {
+            return [Array.from({ length: width }, (_, index) => trialHeaders[column - 1 + index] ?? "")];
+          }
+          return this.rows.slice(start, start + count).map((item) =>
+            Array.from({ length: width }, (_, index) => item[column - 1 + index] ?? ""),
+          );
+        },
+        setValues: (values) => {
+          if (row === 1) return;
+          values.forEach((valueRow, rowOffset) => {
+            const target = this.rows[start + rowOffset];
+            if (!target) return;
+            valueRow.forEach((value, columnOffset) => {
+              target[column - 1 + columnOffset] = value;
+            });
+          });
+        },
       };
     },
   };
@@ -155,6 +186,14 @@ test("escribe todos los campos del contrato trial y normaliza el email", async (
     "/inventario-profesional",
     "pending",
     "",
+    "",
+    "",
+    "pending",
+    "",
+    0,
+    "pending",
+    "",
+    0,
     "",
     "",
   ]);
@@ -529,8 +568,18 @@ test("trial request conserva marketing=false y prevalecen campos de servidor", a
   assert.equal(sheet.rows[0][4], false);
   assert.equal(sheet.rows[0][5], false);
   assert.equal(sheet.rows[0][13], "pending");
-  assert.deepEqual(Array.from(sheet.rows[0].slice(14)), ["", "", ""]);
-  assert.equal(sheet.rows[0].length, 17);
+  assert.deepEqual(Array.from(sheet.rows[0].slice(14, 17)), ["", "", ""]);
+  assert.deepEqual(Array.from(sheet.rows[0].slice(17)), [
+    "pending",
+    "",
+    0,
+    "pending",
+    "",
+    0,
+    "",
+    "",
+  ]);
+  assert.equal(sheet.rows[0].length, 25);
 });
 
 test("neutraliza fórmulas, controles, longitudes y page_url externa", async () => {
