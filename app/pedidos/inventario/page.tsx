@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { SectionTitle } from "@/components/UI";
-import { InventoryOrderForm } from "@/components/forms";
+import {
+  InventoryOrderForm,
+  type InventoryOrderInitialSelection,
+} from "@/components/forms";
 
 export const metadata: Metadata = {
   title: "Pedido Inventario Profesional | Bordando con Fru",
@@ -12,7 +15,27 @@ export const metadata: Metadata = {
   },
 };
 
-export default function PedidoInventarioPage() {
+type PedidoInventarioPageProps = {
+  searchParams?: {
+    opcion?: string | string[];
+  };
+};
+
+function getInitialSelection(
+  option: string | string[] | undefined,
+): InventoryOrderInitialSelection | undefined {
+  const value = Array.isArray(option) ? option[0] : option;
+
+  if (value === "base") return "base";
+  if (value === "completa") return "complete";
+  return undefined;
+}
+
+export default function PedidoInventarioPage({
+  searchParams,
+}: PedidoInventarioPageProps) {
+  const initialSelection = getInitialSelection(searchParams?.opcion);
+
   return (
     <main>
       <section className="section">
@@ -23,7 +46,10 @@ export default function PedidoInventarioPage() {
             description="Completa el formulario con el email que utilizarás para gestionar tu compra y acceder a tus recursos en la zona privada. Tras comprobar el pago, se preparará la información necesaria para activar tu licencia de Inventario Profesional."
           />
 
-          <InventoryOrderForm />
+          <InventoryOrderForm
+            key={initialSelection ?? "neutral"}
+            initialSelection={initialSelection}
+          />
         </div>
       </section>
     </main>

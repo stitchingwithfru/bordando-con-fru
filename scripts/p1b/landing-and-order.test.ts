@@ -7,6 +7,44 @@ import {
   INVENTORY_TRIAL_CUTOFF_MS,
 } from "../../lib/inventory-trial";
 
+function parseHexColor(value: string) {
+  const hex = value.replace("#", "");
+  assert.match(hex, /^[0-9a-f]{6}$/i);
+  return [0, 2, 4].map((index) => Number.parseInt(hex.slice(index, index + 2), 16));
+}
+
+function relativeLuminance(value: string) {
+  const channels = parseHexColor(value).map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.03928
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(foreground: string, background: string) {
+  const lighter = Math.max(
+    relativeLuminance(foreground),
+    relativeLuminance(background),
+  );
+  const darker = Math.min(
+    relativeLuminance(foreground),
+    relativeLuminance(background),
+  );
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function ruleColors(css: string, selector: string) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const block = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1];
+  assert.ok(block, `No se encontró la regla ${selector}`);
+  const background = block.match(/background:\s*(#[0-9a-f]{6})/i)?.[1];
+  const foreground = block.match(/(?:^|;)\s*color:\s*(#[0-9a-f]{6})/i)?.[1];
+  assert.ok(background && foreground, `Faltan colores explícitos en ${selector}`);
+  return { background, foreground };
+}
+
 test("la landing tiene una única H1, enlaces correctos y contenido esencial server-side", async () => {
   const source = await readFile("app/inventario-profesional/page.tsx", "utf8");
   assert.equal((source.match(/<h1(?:\s|>)/g) ?? []).length, 1);
@@ -24,6 +62,50 @@ test("la landing tiene una única H1, enlaces correctos y contenido esencial ser
 
   const sitemap = await readFile("app/sitemap.ts", "utf8");
   assert.doesNotMatch(sitemap, /["']\/inventario-profesional["']/);
+});
+
+test("los CTA específicos abren el formulario con una selección estable", async () => {
+  const landing = await readFile("app/inventario-profesional/page.tsx", "utf8");
+  const orderPage = await readFile("app/pedidos/inventario/page.tsx", "utf8");
+  const form = await readFile("components/forms.tsx", "utf8");
+
+  assert.match(landing, /href="\/pedidos\/inventario\?opcion=base"/);
+  assert.match(landing, /href="\/pedidos\/inventario\?opcion=completa"/);
+  assert.equal((landing.match(/href="\/pedidos\/inventario"/g) ?? []).length, 3);
+  assert.match(orderPage, /value === "base"/);
+  assert.match(orderPage, /value === "completa"/);
+  assert.match(orderPage, /return undefined/);
+  assert.match(orderPage, /initialSelection=\{initialSelection\}/);
+  assert.match(form, /initialSelection === "base"[\s\S]*"base-only"/);
+  assert.match(form, /initialSelection === "complete"[\s\S]*"with-addons"/);
+  assert.match(
+    form,
+    /initialSelection === "complete" \? \["telas", "kits", "calculadora"\] : \[\]/,
+  );
+  assert.match(form, /const \[paymentMethod, setPaymentMethod\] = useState\(""\)/);
+  assert.match(form, /const \[marketingAccepted, setMarketingAccepted\] = useState\(false\)/);
+});
+
+test("el CTA final mantiene contraste AA en normal, hover y focus-visible", async () => {
+  const landing = await readFile("app/inventario-profesional/page.tsx", "utf8");
+  const css = await readFile("app/inventario-profesional/page.module.css", "utf8");
+  assert.match(landing, /styles\.finalOrderButton/);
+
+  for (const selector of [
+    ".finalCta .finalOrderButton",
+    ".finalCta .finalOrderButton:hover",
+    ".finalCta .finalOrderButton:focus-visible",
+  ]) {
+    const { foreground, background } = ruleColors(css, selector);
+    assert.ok(
+      contrastRatio(foreground, background) >= 4.5,
+      `${selector} no alcanza 4,5:1`,
+    );
+  }
+  assert.match(
+    css,
+    /\.finalCta \.finalOrderButton:focus-visible\s*\{[\s\S]*outline:\s*3px solid #fffaf6/,
+  );
 });
 
 test("el vídeo reserva dimensiones y evita autoplay o carga anticipada", async () => {

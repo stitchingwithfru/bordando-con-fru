@@ -48,6 +48,8 @@ type InventoryPayload = {
   attribution?: InventoryAttribution | null;
 };
 
+export type InventoryOrderInitialSelection = "base" | "complete";
+
 const PAYPAL_FALLBACK_EMAIL = "frnt24@hotmail.com";
 const BIZUM_PHONE = "624009129";
 const PAYPAL_IMAGE = "/payment/pago-paypal.png";
@@ -464,13 +466,27 @@ export function TrackingOrderForm() {
   );
 }
 
-export function InventoryOrderForm() {
+export function InventoryOrderForm({
+  initialSelection,
+}: {
+  initialSelection?: InventoryOrderInitialSelection;
+}) {
+  const initialRequestType = initialSelection ? "new" : "";
+  const initialNewMode =
+    initialSelection === "base"
+      ? "base-only"
+      : initialSelection === "complete"
+        ? "with-addons"
+        : "";
+  const initialWanted =
+    initialSelection === "complete" ? ["telas", "kits", "calculadora"] : [];
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [requestType, setRequestType] = useState("");
-  const [newMode, setNewMode] = useState("");
+  const [requestType, setRequestType] = useState(initialRequestType);
+  const [newMode, setNewMode] = useState(initialNewMode);
   const [owned, setOwned] = useState<string[]>([]);
-  const [wanted, setWanted] = useState<string[]>([]);
+  const [wanted, setWanted] = useState<string[]>(initialWanted);
   const [paymentMethod, setPaymentMethod] = useState("");
   const [marketingAccepted, setMarketingAccepted] = useState(false);
   const [confirmations, setConfirmations] = useState<ConfirmationState>({ manual: false, copy: false, refunds: false, waiver: false });

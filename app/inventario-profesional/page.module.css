@@ -311,6 +311,23 @@
 .finalCta > div > strong { margin: 15px 0 25px; font-size: 1.35rem; }
 .finalCta .eyebrow { color: #b9c9b4; }
 .finalCta .textLink { margin: 0; align-self: center; }
+.finalCta .finalOrderButton {
+  border-color: #b9c9b4;
+  background: #fffaf6;
+  color: #302b28;
+}
+.finalCta .finalOrderButton:hover {
+  border-color: #fffaf6;
+  background: #eadbd3;
+  color: #302b28;
+}
+.finalCta .finalOrderButton:focus-visible {
+  border-color: #fffaf6;
+  background: #eadbd3;
+  color: #302b28;
+  outline: 3px solid #fffaf6;
+  outline-offset: 4px;
+}
 
 @media (max-width: 900px) {
   .hero { padding-top: 56px; }

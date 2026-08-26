@@ -239,7 +239,10 @@ export default function InventoryProfessionalLanding() {
             <h2>Empieza por lo que realmente necesitas</h2>
             <p className={styles.baseName}>Inventario Profesional — Edición base</p>
             <p className={styles.bigPrice}>16 €</p>
-            <Link className="btn-primary" href="/pedidos/inventario">
+            <Link
+              className="btn-primary"
+              href="/pedidos/inventario?opcion=base"
+            >
               Quiero la edición base · 16 €
             </Link>
             <Link className={styles.textLink} href="/herramientas/inventario">
@@ -288,7 +291,10 @@ export default function InventoryProfessionalLanding() {
             </div>
             <div>
               <strong className={styles.bigPrice}>28 €</strong>
-              <Link className="btn-primary" href="/pedidos/inventario">
+              <Link
+                className="btn-primary"
+                href="/pedidos/inventario?opcion=completa"
+              >
                 Quiero la versión completa · 28 €
               </Link>
             </div>
@@ -446,7 +452,10 @@ export default function InventoryProfessionalLanding() {
             <a className="btn-primary" href="#prueba-inventario">
               Probar gratis durante 24 h
             </a>
-            <Link className="btn-secondary" href="/pedidos/inventario">
+            <Link
+              className={`${styles.finalOrderButton} btn-secondary`}
+              href="/pedidos/inventario"
+            >
               Hacer pedido
             </Link>
             <Link className={styles.textLink} href="/herramientas/inventario">
