@@ -890,8 +890,8 @@ export default async function MiCuentaPage() {
                     </p>
 
                     <p className="account-product-description">
-                      Consulta o descarga el manual completo de
-                      Inventario Profesional v1.0.0. Incluye las
+                      Consulta o descarga el Manual de clienta de
+                      Inventario Profesional. Incluye las
                       instrucciones de acceso, primera activación,
                       gestión del inventario, módulos, copias de
                       seguridad y recuperación.

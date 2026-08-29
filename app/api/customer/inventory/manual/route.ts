@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const MANUAL_FILE_PATH =
-  "inventario-profesional/MANUAL_DE_CLIENTA_v1.0.0.pdf";
+  "inventario-profesional/MANUAL_DE_CLIENTA_INVENTARIO_PROFESIONAL.pdf";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
       MANUAL_FILE_PATH,
       60,
       {
-        download: true,
+        download: "MANUAL_DE_CLIENTA_INVENTARIO_PROFESIONAL.pdf",
       }
     );
 
