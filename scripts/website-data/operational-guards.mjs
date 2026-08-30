@@ -107,10 +107,37 @@ export function assertRollbackCandidate({ active, target, expectedActiveSnapshot
   assertGate(active.id === expectedActiveSnapshotId, "El snapshot activo ya no coincide con el activo esperado.");
   assertGate(target.id !== active.id, "El snapshot destino ya está activo.");
   assertGate(target.status === "superseded", "El snapshot destino debe estar superseded.");
-  assertGate(target.source === active.source, "El source del snapshot destino no coincide con el activo.");
   assertGate(target.source_checksum === expectedChecksum, "El checksum del snapshot destino no coincide.");
   assertGate(target.validated_at !== null, "El snapshot destino no tiene validated_at.");
   assertValidValidationReport(target);
+}
+
+export function assertRollbackIdentity({ actorKind, actorUserId, actorSystem, requestId }) {
+  assertGate(UUID_PATTERN.test(requestId ?? ""), "requestId no es un UUID válido.");
+
+  if (actorKind === "human") {
+    assertGate(UUID_PATTERN.test(actorUserId ?? ""), "actorUserId no es un UUID válido.");
+    assertGate(actorSystem === null, "Un actor human no puede incluir actorSystem.");
+  } else if (actorKind === "system") {
+    assertGate(actorUserId === null, "Un actor system no puede incluir actorUserId.");
+    assertGate(
+      typeof actorSystem === "string" && actorSystem.trim() === actorSystem && actorSystem !== "",
+      "actorSystem debe ser un identificador no vacío y sin espacios exteriores.",
+    );
+  } else {
+    throw new Error("actorKind debe ser human o system.");
+  }
+
+  return { actorKind, actorUserId, actorSystem, requestId };
+}
+
+export function assertHumanRollbackIdentity({ actorUserId, requestId }) {
+  return assertRollbackIdentity({
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId,
+  });
 }
 
 export async function readSnapshotRows(admin) {

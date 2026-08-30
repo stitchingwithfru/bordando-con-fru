@@ -197,12 +197,14 @@ La RPC de rollback recibe:
 - snapshot destino;
 - snapshot que el operador espera que continúe activo;
 - checksum esperado del destino.
+- tipo e identidad del actor;
+- `request_id` aportado por el caller.
 
-Antes de cambiar estados comprueba que el destino está `superseded`, que comparte `source` con el activo, que fue validado, que su informe pertenece a `WebsiteData@phase1`, que el checksum del informe coincide y que no contiene errores. Activación y rollback usan el mismo advisory lock.
+Antes de cambiar estados comprueba que el destino está `superseded`, que fue validado, que su informe pertenece a `WebsiteData@phase1`, que el checksum del informe coincide y que no contiene errores. El destino puede proceder de un `source` diferente. Activación y rollback usan el mismo advisory lock. El retry del mismo intento debe reutilizar el mismo `request_id`; cualquier reutilización conflictiva falla cerrada.
 
 El rollback es una operación distinta de la activación normal: `activate_website_data_snapshot` continúa aceptando únicamente `validated`, mientras que `rollback_website_data_snapshot` acepta únicamente `superseded`. Esta separación evita convertir una republicación histórica en una activación accidental.
 
-La migración que incorpora esta RPC está aplicada en Supabase remoto como `20260821204442_add_website_data_snapshot_rollback`. Su SQL coincide con el archivo local y mantiene los grants existentes: ejecución para `service_role`, sin ejecución para `anon` ni `authenticated`.
+La migración pública histórica que incorporó la RPC de tres argumentos está aplicada en Supabase remoto como `20260821204442_add_website_data_snapshot_rollback` y permanece congelada junto con su prueba SQL. La evolución autoritativa de Admin usa el contrato auditado de siete argumentos, mantiene ejecución para `service_role` sin ejecución para `anon` ni `authenticated`, y exige `--actor-user-id` y `--request-id` en el CLI humano.
 
 ## 6. Política de caché/frescura recomendada
 

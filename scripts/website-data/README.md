@@ -64,6 +64,8 @@ npm run website-data:rollback -- \
   --snapshot-id <uuid-destino> \
   --expected-active-snapshot-id <uuid-activo-actual> \
   --expected-checksum <sha256-destino> \
+  --actor-user-id <uuid-operador> \
+  --request-id <uuid-intento> \
   --confirm-rollback-approved-snapshot
 ```
 
@@ -71,12 +73,13 @@ El rollback comprueba en cliente y base de datos:
 
 - destino `superseded`;
 - activo esperado;
-- mismo `source`;
 - checksum esperado;
 - `validation_report.result = PASS`;
 - contrato `WebsiteData@phase1`;
 - checksum del informe coincidente;
 - `errors` presente y vacío.
+
+El destino puede pertenecer a otro productor (`source`): todas las validaciones anteriores se conservan. El actor humano y el `request_id` son obligatorios y los aporta el operador. Un retry deliberado del mismo rollback debe reutilizar exactamente el mismo `request_id`; reutilizarlo con otra identidad, destino o activo esperado falla de forma cerrada.
 
 La activación y el rollback se serializan con el mismo advisory lock. El índice único parcial sigue impidiendo más de un `active`.
 
@@ -99,4 +102,4 @@ La suite SQL se ejecuta dentro de una transacción y termina con `rollback`. No 
 
 ## Estado de despliegue
 
-La migración de rollback es local hasta que exista una autorización separada para aplicarla. Crear los scripts o ejecutar las pruebas Node no cambia `WEBSITE_DATA_SOURCE` ni realiza el cutover.
+La migración pública histórica y su prueba SQL permanecen congeladas como evidencia del contrato original. El contrato cross-producer auditado pertenece a la nueva migración autoritativa de Admin y seguirá siendo local hasta una autorización separada. Crear los scripts o ejecutar las pruebas Node no cambia `WEBSITE_DATA_SOURCE` ni realiza el cutover.

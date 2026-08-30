@@ -1,6 +1,7 @@
 import {
   argumentValue,
   assertGate,
+  assertHumanRollbackIdentity,
   assertRollbackCandidate,
   readSnapshotById,
   reportSummary,
@@ -19,6 +20,8 @@ const CONFIRMATION_FLAG = "--confirm-rollback-approved-snapshot";
 const snapshotId = argumentValue("--snapshot-id");
 const expectedActiveSnapshotId = argumentValue("--expected-active-snapshot-id");
 const expectedChecksum = argumentValue("--expected-checksum");
+const actorUserId = argumentValue("--actor-user-id");
+const requestId = argumentValue("--request-id");
 
 assertGate(snapshotId !== null, "Falta --snapshot-id <uuid>.");
 assertGate(UUID_PATTERN.test(snapshotId), "--snapshot-id no es un UUID válido.");
@@ -26,6 +29,9 @@ assertGate(expectedActiveSnapshotId !== null, "Falta --expected-active-snapshot-
 assertGate(UUID_PATTERN.test(expectedActiveSnapshotId), "--expected-active-snapshot-id no es un UUID válido.");
 assertGate(expectedChecksum !== null, "Falta --expected-checksum <sha256>.");
 assertGate(SHA256_PATTERN.test(expectedChecksum), "--expected-checksum no es un SHA-256 válido.");
+assertGate(actorUserId !== null, "Falta --actor-user-id <uuid>.");
+assertGate(requestId !== null, "Falta --request-id <uuid>.");
+const rollbackIdentity = assertHumanRollbackIdentity({ actorUserId, requestId });
 assertGate(
   process.argv.includes(CONFIRMATION_FLAG),
   `Falta la confirmación explícita ${CONFIRMATION_FLAG}.`,
@@ -49,7 +55,12 @@ assertGate(targetAnalysis.report.checksum === expectedChecksum, "El payload dest
 
 const repository = new SupabaseSnapshotRepository(admin);
 const publisher = createWebsiteDataPublisher({ repository });
-const rollback = await publisher.rollback(snapshotId, expectedActiveSnapshotId, expectedChecksum, {
+const rollback = await publisher.rollback({
+  snapshotId,
+  expectedActiveSnapshotId,
+  expectedChecksum,
+  ...rollbackIdentity,
+}, {
   dryRun: false,
   allowRemoteWrites: true,
 });

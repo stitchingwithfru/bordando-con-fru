@@ -1,4 +1,5 @@
 import { analyzeWebsiteData, contentIdentity } from "./website-data.mjs";
+import { assertRollbackIdentity } from "./operational-guards.mjs";
 
 function requireWritesEnabled({ dryRun, allowRemoteWrites }) {
   if (dryRun || allowRemoteWrites !== true) {
@@ -68,11 +69,23 @@ export class SupabaseSnapshotRepository {
     return data;
   }
 
-  async rollbackToSuperseded(snapshotId, expectedActiveSnapshotId, expectedChecksum) {
+  async rollbackToSuperseded({
+    snapshotId,
+    expectedActiveSnapshotId,
+    expectedChecksum,
+    actorKind,
+    actorUserId,
+    actorSystem,
+    requestId,
+  }) {
     const { data, error } = await this.client.rpc("rollback_website_data_snapshot", {
       p_target_snapshot_id: snapshotId,
       p_expected_active_snapshot_id: expectedActiveSnapshotId,
       p_expected_target_checksum: expectedChecksum,
+      p_actor_kind: actorKind,
+      p_actor_user_id: actorUserId,
+      p_actor_system: actorSystem,
+      p_request_id: requestId,
     });
     if (error) throw error;
     return data;
@@ -187,12 +200,21 @@ export function createWebsiteDataPublisher({ repository = null, now = () => new 
       };
     },
 
-    async rollback(
-      snapshotId,
-      expectedActiveSnapshotId,
-      expectedChecksum,
-      { dryRun = true, allowRemoteWrites = false } = {},
-    ) {
+    async rollback(rollbackInput, { dryRun = true, allowRemoteWrites = false } = {}) {
+      if (!rollbackInput || typeof rollbackInput !== "object" || Array.isArray(rollbackInput)) {
+        throw new TypeError("rollbackInput debe ser un objeto de identidad auditada.");
+      }
+
+      const {
+        snapshotId,
+        expectedActiveSnapshotId,
+        expectedChecksum,
+        actorKind,
+        actorUserId,
+        actorSystem,
+        requestId,
+      } = rollbackInput;
+
       for (const [name, value] of [
         ["snapshotId", snapshotId],
         ["expectedActiveSnapshotId", expectedActiveSnapshotId],
@@ -203,6 +225,8 @@ export function createWebsiteDataPublisher({ repository = null, now = () => new 
         }
       }
 
+      assertRollbackIdentity({ actorKind, actorUserId, actorSystem, requestId });
+
       if (dryRun) {
         return {
           outcome: "dry-run",
@@ -210,6 +234,10 @@ export function createWebsiteDataPublisher({ repository = null, now = () => new 
           snapshotId,
           expectedActiveSnapshotId,
           expectedChecksum,
+          actorKind,
+          actorUserId,
+          actorSystem,
+          requestId,
           supabaseWrites: 0,
         };
       }
@@ -220,11 +248,15 @@ export function createWebsiteDataPublisher({ repository = null, now = () => new 
       return {
         outcome: "rolled-back",
         operation: "called-rollback_website_data_snapshot",
-        snapshot: await repository.rollbackToSuperseded(
+        snapshot: await repository.rollbackToSuperseded({
           snapshotId,
           expectedActiveSnapshotId,
           expectedChecksum,
-        ),
+          actorKind,
+          actorUserId,
+          actorSystem,
+          requestId,
+        }),
       };
     },
   };

@@ -87,13 +87,13 @@ Comandos operativos:
 npm run website-data:check
 npm run website-data:publish
 npm run website-data:activate -- --snapshot-id <uuid> --expected-checksum <sha256> --confirm-activate-approved-snapshot
-npm run website-data:rollback -- --snapshot-id <uuid-destino> --expected-active-snapshot-id <uuid-activo> --expected-checksum <sha256-destino> --confirm-rollback-approved-snapshot
+npm run website-data:rollback -- --snapshot-id <uuid-destino> --expected-active-snapshot-id <uuid-activo> --expected-checksum <sha256-destino> --actor-user-id <uuid-operador> --request-id <uuid-intento> --confirm-rollback-approved-snapshot
 ```
 
 `website-data:publish` prepara contenido pero nunca lo activa. `activate` y `rollback` requieren identificación y confirmación explícitas y realizan una comprobación anónima posterior.
 
-El rollback solo admite un destino `superseded` del mismo `source`, con checksum esperado, informe `PASS` del contrato `WebsiteData@phase1` y sin errores de validación.
+El rollback admite un destino `superseded` de cualquier productor, conservando checksum esperado, informe `PASS` del contrato `WebsiteData@phase1` y ausencia de errores de validación. Exige actor humano y `request_id` aportados por el operador. Un retry del mismo intento reutiliza el mismo `request_id`; un uso conflictivo falla cerrado.
 
-La RPC de rollback está aplicada en Supabase remoto mediante la migración `20260821204442_add_website_data_snapshot_rollback`. Solo `service_role` puede ejecutarla y el rollback requiere snapshot destino, snapshot activo esperado, checksum esperado, mismo `source` e informe de validación sin errores.
+La RPC histórica de tres argumentos está aplicada en Supabase remoto mediante `20260821204442_add_website_data_snapshot_rollback`; esa migración pública y su prueba SQL quedan congeladas. La evolución autoritativa de Admin reemplaza el contrato por siete argumentos (destino, activo esperado, checksum, actor y request), permite cross-producer y conserva ejecución exclusiva de `service_role` y las validaciones restantes.
 
 El destino disponible es `v6`, snapshot `d61e8eb6-25d8-4785-b3e0-624ddeb49fe5`, con checksum `22cadb2be2b3fb93c697f0a1a3909262c821383a106bc68b0607a7e50c290149`. No debe ejecutarse salvo fallo confirmado.

@@ -3,16 +3,19 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   argumentValue,
+  assertRollbackIdentity,
   assertRollbackCandidate,
   inspectSnapshotRows,
 } from "./operational-guards.mjs";
-import { createWebsiteDataPublisher } from "./publisher.mjs";
+import { createWebsiteDataPublisher, SupabaseSnapshotRepository } from "./publisher.mjs";
 import { analyzeWebsiteData } from "./website-data.mjs";
 
 const backupUrl = new URL("../../website-data-backup.json", import.meta.url);
 const backup = JSON.parse(await readFile(backupUrl, "utf8"));
 const fixedNow = () => new Date("2026-08-21T12:00:00.000Z");
 const analysis = analyzeWebsiteData(backup, { now: fixedNow });
+const actorUserId = "00000000-0000-4000-8000-000000000090";
+const requestId = "00000000-0000-4000-8000-000000000091";
 
 function snapshot(overrides = {}) {
   return {
@@ -54,7 +57,7 @@ test("estado operativo inválido: rechaza múltiples snapshots active", () => {
   );
 });
 
-test("rollback local: valida active esperado, source, checksum e informe sin errores", () => {
+test("rollback local: valida same-producer, checksum e informe sin errores", () => {
   const active = snapshot();
   const target = snapshot({
     id: "00000000-0000-4000-8000-000000000002",
@@ -69,22 +72,52 @@ test("rollback local: valida active esperado, source, checksum e informe sin err
   }));
 });
 
-test("rollback local: rechaza source diferente e informe con errores", () => {
+test("rollback local: admite Apps Script ↔ calendar y editorial ↔ calendar", () => {
+  for (const [activeSource, targetSource] of [
+    ["apps_script:website-data", "calendar_rollover"],
+    ["calendar_rollover", "apps_script:website-data"],
+    ["editorial_readings", "calendar_rollover"],
+    ["calendar_rollover", "editorial_readings"],
+  ]) {
+    const active = snapshot({ source: activeSource });
+    const target = snapshot({
+      id: "00000000-0000-4000-8000-000000000002",
+      status: "superseded",
+      source: targetSource,
+    });
+    assert.doesNotThrow(() => assertRollbackCandidate({
+      active,
+      target,
+      expectedActiveSnapshotId: active.id,
+      expectedChecksum: target.source_checksum,
+    }));
+  }
+});
+
+test("rollback local: conserva guards de active, status, checksum e informe", () => {
   const active = snapshot();
-  const differentSource = snapshot({
+  const target = snapshot({
     id: "00000000-0000-4000-8000-000000000002",
     status: "superseded",
-    source: "tracking_app:website-data",
   });
-  assert.throws(
-    () => assertRollbackCandidate({
-      active,
-      target: differentSource,
-      expectedActiveSnapshotId: active.id,
-      expectedChecksum: differentSource.source_checksum,
-    }),
-    /source/,
-  );
+  assert.throws(() => assertRollbackCandidate({
+    active,
+    target,
+    expectedActiveSnapshotId: "00000000-0000-4000-8000-000000000099",
+    expectedChecksum: target.source_checksum,
+  }), /activo esperado/);
+  assert.throws(() => assertRollbackCandidate({
+    active,
+    target: { ...target, status: "validated" },
+    expectedActiveSnapshotId: active.id,
+    expectedChecksum: target.source_checksum,
+  }), /superseded/);
+  assert.throws(() => assertRollbackCandidate({
+    active,
+    target,
+    expectedActiveSnapshotId: active.id,
+    expectedChecksum: "f".repeat(64),
+  }), /checksum/);
 
   const invalidReport = snapshot({
     id: "00000000-0000-4000-8000-000000000003",
@@ -103,6 +136,45 @@ test("rollback local: rechaza source diferente e informe con errores", () => {
     }),
     /errores/,
   );
+});
+
+test("identidad rollback: exige actor y request UUID sin generar valores", () => {
+  const identity = assertRollbackIdentity({
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId,
+  });
+  assert.deepEqual(identity, {
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId,
+  });
+  assert.throws(() => assertRollbackIdentity({
+    actorKind: "human",
+    actorUserId: null,
+    actorSystem: null,
+    requestId,
+  }), /actorUserId/);
+  assert.throws(() => assertRollbackIdentity({
+    actorKind: "human",
+    actorUserId: "malformed",
+    actorSystem: null,
+    requestId,
+  }), /actorUserId/);
+  assert.throws(() => assertRollbackIdentity({
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId: null,
+  }), /requestId/);
+  assert.throws(() => assertRollbackIdentity({
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId: "malformed",
+  }), /requestId/);
 });
 
 test("publicación normal: crea pending y lo deja validated sin activar", async () => {
@@ -175,28 +247,91 @@ test("activación del publicador: delega en la RPC para un snapshot identificado
   assert.deepEqual(calls, ["00000000-0000-4000-8000-000000000001"]);
 });
 
-test("rollback del publicador: llama únicamente a la RPC con las tres precondiciones", async () => {
+test("rollback del publicador: propaga el contrato auditado nombrado sin generar request", async () => {
   const calls = [];
   const repository = {
-    async rollbackToSuperseded(snapshotId, expectedActiveSnapshotId, expectedChecksum) {
-      calls.push({ snapshotId, expectedActiveSnapshotId, expectedChecksum });
-      return { id: snapshotId, status: "active" };
+    async rollbackToSuperseded(input) {
+      calls.push(input);
+      return { id: input.snapshotId, status: "active" };
     },
   };
   const publisher = createWebsiteDataPublisher({ repository, now: fixedNow });
-  const result = await publisher.rollback(
-    "00000000-0000-4000-8000-000000000001",
-    "00000000-0000-4000-8000-000000000002",
-    analysis.report.checksum,
-    { dryRun: false, allowRemoteWrites: true },
-  );
-  assert.equal(result.outcome, "rolled-back");
-  assert.equal(result.snapshot.status, "active");
-  assert.deepEqual(calls, [{
+  const input = {
     snapshotId: "00000000-0000-4000-8000-000000000001",
     expectedActiveSnapshotId: "00000000-0000-4000-8000-000000000002",
     expectedChecksum: analysis.report.checksum,
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId,
+  };
+  const result = await publisher.rollback(input, { dryRun: false, allowRemoteWrites: true });
+  assert.equal(result.outcome, "rolled-back");
+  assert.equal(result.snapshot.status, "active");
+  assert.deepEqual(calls, [input]);
+});
+
+test("repositorio rollback: mapea exactamente los siete parámetros RPC", async () => {
+  const calls = [];
+  const client = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: { id: args.p_target_snapshot_id, status: "active" }, error: null };
+    },
+  };
+  const repository = new SupabaseSnapshotRepository(client);
+  const input = {
+    snapshotId: "00000000-0000-4000-8000-000000000001",
+    expectedActiveSnapshotId: "00000000-0000-4000-8000-000000000002",
+    expectedChecksum: analysis.report.checksum,
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId,
+  };
+  const result = await repository.rollbackToSuperseded(input);
+  assert.equal(result.status, "active");
+  assert.deepEqual(calls, [{
+    name: "rollback_website_data_snapshot",
+    args: {
+      p_target_snapshot_id: input.snapshotId,
+      p_expected_active_snapshot_id: input.expectedActiveSnapshotId,
+      p_expected_target_checksum: input.expectedChecksum,
+      p_actor_kind: input.actorKind,
+      p_actor_user_id: input.actorUserId,
+      p_actor_system: input.actorSystem,
+      p_request_id: input.requestId,
+    },
   }]);
+});
+
+test("publicador rollback: rechaza identidad ausente o malformada antes del repositorio", async () => {
+  let calls = 0;
+  const publisher = createWebsiteDataPublisher({
+    repository: {
+      async rollbackToSuperseded() {
+        calls += 1;
+      },
+    },
+  });
+  const base = {
+    snapshotId: "00000000-0000-4000-8000-000000000001",
+    expectedActiveSnapshotId: "00000000-0000-4000-8000-000000000002",
+    expectedChecksum: analysis.report.checksum,
+    actorKind: "human",
+    actorUserId,
+    actorSystem: null,
+    requestId,
+  };
+  await assert.rejects(
+    publisher.rollback({ ...base, actorUserId: null }, { dryRun: false, allowRemoteWrites: true }),
+    /actorUserId/,
+  );
+  await assert.rejects(
+    publisher.rollback({ ...base, requestId: "bad" }, { dryRun: false, allowRemoteWrites: true }),
+    /requestId/,
+  );
+  assert.equal(calls, 0);
 });
 
 test("argumentValue exige que el valor siga inmediatamente al argumento", () => {
