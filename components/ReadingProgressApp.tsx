@@ -1,33 +1,71 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { MyReadingItem } from "@/lib/phase1-data";
 
 type Status = "leyendo" | "pausado" | "terminado" | "abandonado";
 
+export function eligiblePersonalReadings(readings: MyReadingItem[]): MyReadingItem[] {
+  return readings.filter((reading) =>
+    ["leyendo", "pausado"].includes(String(reading.estado || "").toLowerCase()),
+  );
+}
+
+export function selectEligibleReadingId(readings: MyReadingItem[], currentId: string): string {
+  return readings.some((reading) => reading.id === currentId) ? currentId : readings[0]?.id ?? "";
+}
+
+export function createReadingProgressIdempotencyKey(now = Date.now()): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let timestamp = now;
+  for (let index = 5; index >= 0; index -= 1) {
+    bytes[index] = timestamp % 256;
+    timestamp = Math.floor(timestamp / 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export default function ReadingProgressApp({ readings }: { readings: MyReadingItem[] }) {
+  const router = useRouter();
   const [isMounted, setIsMounted] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const submissionIdentity = useRef<{ fingerprint: string; key: string } | null>(null);
 
   useEffect(() => {
-    setIsAuthenticated(window.localStorage.getItem("reading-progress-auth") === "true");
-    setIsMounted(true);
+    let active = true;
+    void fetch("/api/reading-progress/auth", { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!active) return;
+        setIsAuthenticated(response.ok && result.authenticated === true);
+        if (!response.ok && result.error) setAuthError(result.error);
+      })
+      .catch(() => {
+        if (active) setIsAuthenticated(false);
+      })
+      .finally(() => {
+        if (active) setIsMounted(true);
+      });
+    return () => { active = false; };
   }, []);
 
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
-  const availableReadings = useMemo(
-    () =>
-      readings.filter((reading) =>
-        ["leyendo", "pausado"].includes(String(reading.estado || "").toLowerCase())
-      ),
-    [readings]
-  );
+  const availableReadings = useMemo(() => eligiblePersonalReadings(readings), [readings]);
 
   const [selectedId, setSelectedId] = useState(availableReadings[0]?.id || "");
   const selectedReading = availableReadings.find((reading) => reading.id === selectedId) || null;
+
+  useEffect(() => {
+    const nextId = selectEligibleReadingId(availableReadings, selectedId);
+    if (nextId !== selectedId) setSelectedId(nextId);
+  }, [availableReadings, selectedId]);
 
   function applyFinishedProgress(reading: MyReadingItem | null) {
     if (!reading) return;
@@ -106,7 +144,6 @@ export default function ReadingProgressApp({ readings }: { readings: MyReadingIt
         return;
       }
 
-      window.localStorage.setItem("reading-progress-auth", "true");
       setIsAuthenticated(true);
     } catch {
       setAuthError("No se pudo comprobar la clave.");
@@ -128,41 +165,48 @@ export default function ReadingProgressApp({ readings }: { readings: MyReadingIt
     setSubmitSuccess("");
 
     try {
+      const payload = {
+        lectura_id: selectedReading.id,
+        pagina_actual:
+          selectedReading.formato === "fisico"
+            ? status === "terminado"
+              ? String(selectedReading.paginas_totales || 0)
+              : page
+            : "",
+        porcentaje_actual:
+          selectedReading.formato === "digital"
+            ? status === "terminado"
+              ? "100"
+              : percent
+            : "",
+        estado: status,
+        nota: note,
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (!submissionIdentity.current || submissionIdentity.current.fingerprint !== fingerprint) {
+        submissionIdentity.current = { fingerprint, key: createReadingProgressIdempotencyKey() };
+      }
       const response = await fetch("/api/reading-progress", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": submissionIdentity.current.key,
         },
-        body: JSON.stringify({
-          lectura_id: selectedReading.id,
-          pagina_actual:
-            selectedReading.formato === "fisico"
-              ? status === "terminado"
-                ? String(selectedReading.paginas_totales || 0)
-                : page
-              : "",
-          porcentaje_actual:
-            selectedReading.formato === "digital"
-              ? status === "terminado"
-                ? "100"
-                : percent
-              : "",
-          estado: status,
-          nota: note,
-        }),
+        body: fingerprint,
       });
 
       const result = await response.json();
 
       if (!response.ok || !result.ok) {
+        if (response.status === 401) setIsAuthenticated(false);
         setSubmitError(result.error || "No se pudo guardar el progreso.");
         return;
       }
 
+      submissionIdentity.current = null;
       setSubmitSuccess("Progreso guardado correctamente.");
-      setPage("");
-      setPercent("");
       setNote("");
+      router.refresh();
     } catch {
       setSubmitError("No se pudo guardar el progreso.");
     } finally {
@@ -170,8 +214,12 @@ export default function ReadingProgressApp({ readings }: { readings: MyReadingIt
     }
   }
 
-  function logout() {
-    window.localStorage.removeItem("reading-progress-auth");
+  async function logout() {
+    try {
+      await fetch("/api/reading-progress/auth", { method: "DELETE" });
+    } finally {
+      submissionIdentity.current = null;
+    }
     setIsAuthenticated(false);
     setPassword("");
   }
