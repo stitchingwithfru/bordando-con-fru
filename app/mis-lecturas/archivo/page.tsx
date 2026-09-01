@@ -20,6 +20,19 @@ export const metadata: Metadata = {
 function formatPersonalArchiveDate(value?: string) {
   if (!value) return "";
 
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
+    const instant = new Date(value);
+
+    if (!Number.isNaN(instant.getTime())) {
+      return new Intl.DateTimeFormat("es-ES", {
+        timeZone: "Europe/Madrid",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(instant);
+    }
+  }
+
   if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
     const datePart = value.slice(0, 10);
     const [year, month, day] = datePart.split("-");
