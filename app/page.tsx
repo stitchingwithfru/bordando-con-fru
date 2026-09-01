@@ -37,8 +37,9 @@ export default function HomePage() {
   return (
     <main>
       <InventoryLaunchBanner
-        href="/herramientas/inventario"
+        href="/inventario-profesional"
         priority
+        ctaLabel="Descubrir la aplicación"
       />
 
       <section className="section">

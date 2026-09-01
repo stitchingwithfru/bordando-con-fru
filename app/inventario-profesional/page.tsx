@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   title: "Inventario Profesional para bordadoras | Bordando con Fru",
   description:
     "Controla tus hilos, su stock y ubicación, prepara compras y prueba Inventario Profesional completo durante 24 horas.",
-  robots: { index: false, follow: true },
+  robots: { index: true, follow: true },
   alternates: {
     canonical: "https://stitchingwithfru.com/inventario-profesional",
   },

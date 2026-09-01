@@ -78,7 +78,7 @@ export default function InventarioPage() {
     },
     {
       q: "¿Qué pasa si ya tengo Inventario Profesional y quiero ampliarlo?",
-      a: "El formulario de pedido distingue entre compra nueva y ampliación, de manera que podrás solicitar únicamente los módulos que quieras añadir a tu licencia.",
+      a: "El formulario de pedido distingue entre compra nueva y ampliación, de manera que puedes solicitar únicamente los módulos que quieras añadir a tu licencia.",
     },
     {
       q: "¿Cómo recibo el acceso?",
@@ -98,8 +98,9 @@ export default function InventarioPage() {
     <main>
       <InventoryAttributionCapture />
       <InventoryLaunchBanner
-        href="#inventario-detalles"
+        href="/inventario-profesional#prueba-inventario"
         priority
+        ctaLabel="Probar gratis durante 24 h"
       />
 
       <section
@@ -290,7 +291,7 @@ export default function InventarioPage() {
 
             <div className="list">
               <p>
-                La zona privada de Bordando con Fru seguirá siendo tu espacio de
+                La zona privada de Bordando con Fru es tu espacio de
                 referencia para consultar los recursos asociados a la compra.
               </p>
 

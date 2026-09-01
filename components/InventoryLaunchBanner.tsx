@@ -3,11 +3,13 @@ import Link from "next/link";
 
 type InventoryLaunchBannerProps = {
   href: string;
+  ctaLabel?: string;
   priority?: boolean;
 };
 
 export default function InventoryLaunchBanner({
   href,
+  ctaLabel = "Descubrir la aplicación",
   priority = false,
 }: InventoryLaunchBannerProps) {
   return (
@@ -116,7 +118,7 @@ export default function InventoryLaunchBanner({
           href={href}
           className="inventory-banner-cta"
         >
-          Descubrir la aplicación
+          {ctaLabel}
         </Link>
       </div>
     </section>
