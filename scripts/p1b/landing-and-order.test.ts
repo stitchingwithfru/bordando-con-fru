@@ -53,7 +53,7 @@ test("la landing tiene una única H1, enlaces correctos y contenido esencial ser
   assert.match(source, /Mira cómo funciona/);
   assert.match(source, /¿Te resulta familiar\?/);
   assert.match(source, /Comprar es sencillo/);
-  assert.match(source, /robots:\s*\{ index: false, follow: true \}/);
+  assert.match(source, /robots:\s*\{ index: true, follow: true \}/);
   assert.match(
     source,
     /canonical: "https:\/\/stitchingwithfru\.com\/inventario-profesional"/,
@@ -61,7 +61,7 @@ test("la landing tiene una única H1, enlaces correctos y contenido esencial ser
   assert.doesNotMatch(source, /InventoryOrderForm/);
 
   const sitemap = await readFile("app/sitemap.ts", "utf8");
-  assert.doesNotMatch(sitemap, /["']\/inventario-profesional["']/);
+  assert.match(sitemap, /["']\/inventario-profesional["']/);
 });
 
 test("los CTA específicos abren el formulario con una selección estable", async () => {
@@ -126,7 +126,7 @@ test("la metadata social de Inventario Profesional usa la imagen OG específica"
   assert.match(source, /width: 1200/);
   assert.match(source, /height: 630/);
   assert.match(source, /card: "summary_large_image"/);
-  assert.match(source, /robots:\s*\{ index: false, follow: true \}/);
+  assert.match(source, /robots:\s*\{ index: true, follow: true \}/);
   assert.match(
     source,
     /canonical: "https:\/\/stitchingwithfru\.com\/inventario-profesional"/,

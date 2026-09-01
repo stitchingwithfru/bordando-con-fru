@@ -19,6 +19,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/sals",
     "/herramientas/seguimiento",
     "/herramientas/inventario",
+    "/inventario-profesional",
     "/mis-lecturas",
     "/mis-lecturas/estadisticas",
     "/faq",
@@ -54,7 +55,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ? 0.85
             : route === "/sals"
               ? 0.85
-              : route.startsWith("/herramientas")
+              : route === "/inventario-profesional" || route.startsWith("/herramientas")
                 ? 0.85
                 : route.startsWith("/punto-de-cruz/")
                   ? 0.8
