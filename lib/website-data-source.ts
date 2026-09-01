@@ -1,11 +1,7 @@
 import type { WebsiteData } from "./phase1-data";
 
-export type WebsiteDataSource = "apps-script" | "supabase";
-
-type WebsiteDataReaders = Readonly<{
-  appsScript: () => Promise<WebsiteData>;
-  supabase: () => Promise<WebsiteData>;
-}>;
+type WebsiteDataSnapshotRow = Readonly<{ payload: unknown }>;
+type SupabaseReadError = Readonly<{ message: string }>;
 
 const WEBSITE_DATA_KEYS = [
   "currentReading",
@@ -43,28 +39,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function resolveWebsiteDataSource(value: string | undefined): WebsiteDataSource {
-  if (value === undefined || value === "apps-script") {
-    return "apps-script";
-  }
-
-  if (value === "supabase") {
-    return "supabase";
-  }
-
-  throw new Error(
-    `Valor inválido de WEBSITE_DATA_SOURCE: ${JSON.stringify(value)}. Usa "apps-script" o "supabase".`,
-  );
-}
-
-export async function readWebsiteDataFromSelectedSource(
-  value: string | undefined,
-  readers: WebsiteDataReaders,
-): Promise<WebsiteData> {
-  const source = resolveWebsiteDataSource(value);
-  return source === "supabase" ? readers.supabase() : readers.appsScript();
-}
-
 export function validateWebsiteDataPayload(payload: unknown): WebsiteData {
   if (!isObject(payload)) {
     throw new Error("El payload de Supabase no es un objeto WebsiteData válido.");
@@ -95,4 +69,23 @@ export function validateWebsiteDataPayload(payload: unknown): WebsiteData {
   }
 
   return payload as WebsiteData;
+}
+
+export function resolveWebsiteDataFromSupabaseResult(
+  rows: readonly WebsiteDataSnapshotRow[] | null,
+  error: SupabaseReadError | null,
+): WebsiteData {
+  if (error) {
+    throw new Error(`No se pudieron obtener los datos públicos desde Supabase: ${error.message}`);
+  }
+
+  if (!rows || rows.length === 0) {
+    throw new Error("Supabase no devolvió ningún snapshot activo de WebsiteData.");
+  }
+
+  if (rows.length !== 1) {
+    throw new Error(`Supabase devolvió ${rows.length} snapshots activos; se esperaba exactamente uno.`);
+  }
+
+  return validateWebsiteDataPayload(rows[0].payload);
 }
